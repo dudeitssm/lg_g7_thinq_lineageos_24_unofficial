@@ -1,0 +1,28 @@
+From 65c7653444b4ea82c3fda87bcb6c938ea28e750b Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Sun, 6 Dec 2026 22:23:31 +0900
+Subject: [PATCH 10/26] sdm845-common: sepolicy: Drop the vendor_sensors_prop
+ declaration
+
+device/qcom/sepolicy_vndr/legacy-um declares vendor_sensors_prop in
+generic/vendor/common/property.te with the same vendor_internal_prop()
+macro and labels ctl/persist/ro.vendor.sensors properties with it.
+Declaring it here again stops checkpolicy with "Duplicate declaration
+of type". Keep only the legacy-um declaration.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: Iacd5e42602f590f9ebe13e490ff6bd164dac0172
+---
+ sepolicy/vendor/property.te | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/sepolicy/vendor/property.te b/sepolicy/vendor/property.te
+index 3e6d8d3..d34209e 100644
+--- a/sepolicy/vendor/property.te
++++ b/sepolicy/vendor/property.te
+@@ -1,2 +1 @@
+-vendor_internal_prop(vendor_sensors_prop)
+ vendor_internal_prop(media_settings_prop)
+-- 
+2.47.3
+

@@ -1,0 +1,412 @@
+From a3e3bfd89a21a6188afad446ddcac220d5e2531a Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Sun, 6 Dec 2026 14:09:39 +0900
+Subject: [PATCH 02/26] sdm845-common: Raise the device manifest target level
+ to 7
+
+LineageOS 24.0 only ships framework compatibility matrices from level 7
+on, so target-level 5 no longer assembles.
+
+- Drop the HIDL context hub (not in FCM 7) and the NXP legacy NFC
+  declaration; move sound trigger to 2.3.
+- Declare the AIDL radio v5 interfaces served by hardware/lge's radio
+  bridge on top of qcrild's HIDL 1.5 backend, as LG sm7250 does. Slot 2
+  moves to a dsds ODM manifest SKU that init selects from the bootloader
+  SIM count, and qcrild2 only starts on dual-SIM units. Create LGData's
+  persist directory before qcrild starts.
+- The stock GNSS fragments declare 1.1/default next to 2.1/default. An
+  ODM override keeps Qualcomm's private 1.0/gnss_vendor instance and
+  leaves 2.1/default to the framework.
+- Use hardware/lge's framework matrix instead of the removed
+  vendor/lineage one, keep the CAF matrices and the ANT declaration
+  (the stock Bluetooth service still links it).
+- Include the legacy libion policy and drop the BUILD_BROKEN duplicate
+  rule, ELF copy and sysprop owner exceptions.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: Id4760294a33255e33d21af97a2e5b0911300bb0a
+---
+ BoardConfigCommon.mk               | 14 +++----
+ framework_compatibility_matrix.xml | 64 ++++--------------------------
+ init/init_lge_sdm845.cpp           |  2 +
+ manifest.xml                       | 63 +++++++++++++++++------------
+ manifest_dsds.xml                  | 48 ++++++++++++++++++++++
+ manifest_odm.xml                   | 18 +++++++++
+ rootdir/etc/init/hw/init.qcom.rc   |  5 ++-
+ rootdir/etc/init/hw/init.target.rc |  8 ----
+ 8 files changed, 124 insertions(+), 98 deletions(-)
+ create mode 100644 manifest_dsds.xml
+ create mode 100644 manifest_odm.xml
+
+diff --git a/BoardConfigCommon.mk b/BoardConfigCommon.mk
+index 77223e7..dda9f6c 100644
+--- a/BoardConfigCommon.mk
++++ b/BoardConfigCommon.mk
+@@ -57,11 +57,6 @@ BOARD_SUPPORTS_OPENSOURCE_STHAL := true
+ # Bluetooth
+ BOARD_HAVE_BLUETOOTH_QCOM := true
+ 
+-# Build
+-BUILD_BROKEN_DUP_RULES := true
+-BUILD_BROKEN_ELF_PREBUILT_PRODUCT_COPY_FILES := true
+-BUILD_BROKEN_ENFORCE_SYSPROP_OWNER := true
+-
+ # Board vendor
+ BOARD_VENDOR := lge
+ 
+@@ -89,9 +84,13 @@ DEVICE_MANIFEST_FILE += $(COMMON_PATH)/manifest.xml
+ DEVICE_MATRIX_FILE += hardware/qcom-caf/common/compatibility_matrix.xml
+ DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE += \
+     $(COMMON_PATH)/framework_compatibility_matrix.xml \
++    hardware/lge/vintf/device_framework_matrix.xml \
+     hardware/qcom-caf/common/vendor_framework_compatibility_matrix.xml \
+-    hardware/qcom-caf/common/vendor_framework_compatibility_matrix_legacy.xml \
+-    vendor/lineage/config/device_framework_matrix.xml
++    hardware/qcom-caf/common/vendor_framework_compatibility_matrix_legacy.xml
++
++ODM_MANIFEST_FILES += $(COMMON_PATH)/manifest_odm.xml
++ODM_MANIFEST_SKUS += dsds
++ODM_MANIFEST_DSDS_FILES := $(COMMON_PATH)/manifest_odm.xml $(COMMON_PATH)/manifest_dsds.xml
+ 
+ # Kernel
+ BOARD_KERNEL_CMDLINE := msm_rtb.filter=0x237 ehci-hcd.park=3
+@@ -137,6 +136,7 @@ include device/qcom/sepolicy_vndr/SEPolicy.mk
+ include hardware/lge/sepolicy/SEPolicy.mk
+ PRODUCT_PRIVATE_SEPOLICY_DIRS += $(COMMON_PATH)/sepolicy/private
+ BOARD_VENDOR_SEPOLICY_DIRS += $(COMMON_PATH)/sepolicy/vendor
++include device/lineage/sepolicy/libion/sepolicy.mk
+ include device/lineage/sepolicy/libperfmgr/sepolicy.mk
+ 
+ # Vendor Security Patch level
+diff --git a/framework_compatibility_matrix.xml b/framework_compatibility_matrix.xml
+index 8625082..f5f4f4e 100644
+--- a/framework_compatibility_matrix.xml
++++ b/framework_compatibility_matrix.xml
+@@ -1,69 +1,19 @@
+ <compatibility-matrix version="2.0" type="framework">
++    <!-- The Qualcomm location extension publishes this private instance alongside
++         the framework-facing IGnss 2.1/default service. -->
+     <hal format="hidl" optional="true">
+-        <name>com.dsi.ant</name>
++        <name>android.hardware.gnss</name>
+         <version>1.0</version>
+         <interface>
+-            <name>IAntHci</name>
+-            <instance>default</instance>
+-        </interface>
+-    </hal>
+-    <hal format="hidl" optional="true">
+-        <name>vendor.lge.hardware.audio.dac.control</name>
+-        <version>2.0</version>
+-        <interface>
+-            <name>IDacControl</name>
+-            <instance>default</instance>
+-        </interface>
+-    </hal>
+-    <hal format="hidl" optional="true">
+-        <name>vendor.lge.hardware.lgdata</name>
+-        <version>1.1</version>
+-        <interface>
+-            <name>ILgData</name>
+-            <instance>default</instance>
+-        </interface>
+-    </hal>
+-    <hal format="hidl" optional="true">
+-        <name>vendor.lge.hardware.lgdata</name>
+-        <version>1.1</version>
+-        <interface>
+-            <name>ILgDataVendorRil</name>
+-            <instance>default</instance>
++            <name>IGnss</name>
++            <instance>gnss_vendor</instance>
+         </interface>
+     </hal>
+     <hal format="hidl" optional="true">
+-        <name>vendor.lge.hardware.powerhint.rescontrol</name>
+-        <version>2.0</version>
+-        <interface>
+-            <name>IResControl</name>
+-            <instance>default</instance>
+-        </interface>
+-    </hal>
+-    <hal format="hidl" optional="true">
+-        <name>vendor.lge.hardware.radio</name>
+-        <version>2.0</version>
+-        <interface>
+-            <name>ILgeRadio</name>
+-            <instance>lge_radio</instance>
+-            <instance>lge_radio2</instance>
+-            <instance>radio1_wifi</instance>
+-            <instance>radio2_wifi</instance>
+-        </interface>
+-    </hal>
+-    <hal format="hidl" optional="true">
+-        <name>vendor.lge.hardware.vss_ims</name>
+-        <version>1.0</version>
+-        <interface>
+-            <name>IVssIms</name>
+-            <instance>default</instance>
+-        </interface>
+-    </hal>
+-    <hal format="hidl">
+-        <name>vendor.nxp.nxpnfc</name>
++        <name>com.dsi.ant</name>
+         <version>1.0</version>
+-        <version>2.0</version>
+         <interface>
+-            <name>INxpNfc</name>
++            <name>IAntHci</name>
+             <instance>default</instance>
+         </interface>
+     </hal>
+diff --git a/init/init_lge_sdm845.cpp b/init/init_lge_sdm845.cpp
+index 44b09b3..a556057 100644
+--- a/init/init_lge_sdm845.cpp
++++ b/init/init_lge_sdm845.cpp
+@@ -95,6 +95,8 @@ void init_target_properties() {
+     }
+ 
+     if(dualSim) {
++        // Select the ODM radio declarations for the second physical SIM.
++        property_override("ro.boot.product.hardware.sku", "dsds");
+         property_override("persist.radio.multisim.config", "dsds");
+     }
+ 
+diff --git a/manifest.xml b/manifest.xml
+index 77d8ee4..8548af5 100755
+--- a/manifest.xml
++++ b/manifest.xml
+@@ -1,4 +1,4 @@
+-<manifest version="1.0" type="device" target-level="5">
++<manifest version="2.0" type="device" target-level="7">
+     <hal format="hidl">
+         <name>android.hardware.audio</name>
+         <transport>hwbinder</transport>
+@@ -38,15 +38,6 @@
+         </interface>
+         <fqname>@2.4::ICameraProvider/legacy/0</fqname>
+     </hal>
+-    <hal format="hidl">
+-        <name>android.hardware.contexthub</name>
+-        <transport>hwbinder</transport>
+-        <version>1.0</version>
+-        <interface>
+-            <name>IContexthub</name>
+-            <instance>default</instance>
+-        </interface>
+-    </hal>
+     <hal format="hidl">
+         <name>android.hardware.gatekeeper</name>
+         <transport>hwbinder</transport>
+@@ -110,10 +101,8 @@
+     <hal format="hidl">
+         <name>android.hardware.radio</name>
+         <transport>hwbinder</transport>
+-        <fqname>@1.4::IRadio/slot1</fqname>
+-        <fqname>@1.4::IRadio/slot2</fqname>
++        <fqname>@1.5::IRadio/slot1</fqname>
+         <fqname>@1.2::ISap/slot1</fqname>
+-        <fqname>@1.2::ISap/slot2</fqname>
+     </hal>
+     <hal format="hidl">
+         <name>android.hardware.radio.config</name>
+@@ -124,6 +113,41 @@
+             <instance>default</instance>
+         </interface>
+     </hal>
++    <hal format="aidl">
++        <name>android.hardware.radio.config</name>
++        <version>5</version>
++        <fqname>IRadioConfig/default</fqname>
++    </hal>
++    <hal format="aidl">
++        <name>android.hardware.radio.data</name>
++        <version>5</version>
++        <fqname>IRadioData/slot1</fqname>
++    </hal>
++    <hal format="aidl">
++        <name>android.hardware.radio.messaging</name>
++        <version>5</version>
++        <fqname>IRadioMessaging/slot1</fqname>
++    </hal>
++    <hal format="aidl">
++        <name>android.hardware.radio.modem</name>
++        <version>5</version>
++        <fqname>IRadioModem/slot1</fqname>
++    </hal>
++    <hal format="aidl">
++        <name>android.hardware.radio.network</name>
++        <version>5</version>
++        <fqname>IRadioNetwork/slot1</fqname>
++    </hal>
++    <hal format="aidl">
++        <name>android.hardware.radio.sim</name>
++        <version>5</version>
++        <fqname>IRadioSim/slot1</fqname>
++    </hal>
++    <hal format="aidl">
++        <name>android.hardware.radio.voice</name>
++        <version>5</version>
++        <fqname>IRadioVoice/slot1</fqname>
++    </hal>
+     <hal format="hidl">
+         <name>android.hardware.secure_element</name>
+         <transport>hwbinder</transport>
+@@ -146,7 +170,7 @@
+     <hal format="hidl">
+         <name>android.hardware.soundtrigger</name>
+         <transport>hwbinder</transport>
+-        <version>2.2</version>
++        <version>2.3</version>
+         <interface>
+             <name>ISoundTriggerHw</name>
+             <instance>default</instance>
+@@ -262,9 +286,7 @@
+         <interface>
+             <name>ILgeRadio</name>
+             <instance>lge_radio</instance>
+-            <instance>lge_radio2</instance>
+             <instance>radio1_wifi</instance>
+-            <instance>radio2_wifi</instance>
+         </interface>
+     </hal>
+     <hal format="hidl">
+@@ -285,15 +307,6 @@
+             <instance>default</instance>
+         </interface>
+     </hal>
+-    <hal format="hidl">
+-        <name>vendor.nxp.nxpnfclegacy</name>
+-        <transport>hwbinder</transport>
+-        <version>1.0</version>
+-        <interface>
+-            <name>INxpNfcLegacy</name>
+-            <instance>default</instance>
+-        </interface>
+-    </hal>
+     <hal format="hidl">
+         <name>vendor.qti.data.factory</name>
+         <transport>hwbinder</transport>
+diff --git a/manifest_dsds.xml b/manifest_dsds.xml
+new file mode 100644
+index 0000000..42fa1b4
+--- /dev/null
++++ b/manifest_dsds.xml
+@@ -0,0 +1,48 @@
++<!--
++    Copyright (C) 2026 sonseh
++    SPDX-License-Identifier: Apache-2.0
++-->
++<manifest version="2.0" type="device">
++    <hal format="hidl">
++        <name>android.hardware.radio</name>
++        <transport>hwbinder</transport>
++        <fqname>@1.5::IRadio/slot2</fqname>
++        <fqname>@1.2::ISap/slot2</fqname>
++    </hal>
++    <hal format="aidl">
++        <name>android.hardware.radio.data</name>
++        <version>5</version>
++        <fqname>IRadioData/slot2</fqname>
++    </hal>
++    <hal format="aidl">
++        <name>android.hardware.radio.messaging</name>
++        <version>5</version>
++        <fqname>IRadioMessaging/slot2</fqname>
++    </hal>
++    <hal format="aidl">
++        <name>android.hardware.radio.modem</name>
++        <version>5</version>
++        <fqname>IRadioModem/slot2</fqname>
++    </hal>
++    <hal format="aidl">
++        <name>android.hardware.radio.network</name>
++        <version>5</version>
++        <fqname>IRadioNetwork/slot2</fqname>
++    </hal>
++    <hal format="aidl">
++        <name>android.hardware.radio.sim</name>
++        <version>5</version>
++        <fqname>IRadioSim/slot2</fqname>
++    </hal>
++    <hal format="aidl">
++        <name>android.hardware.radio.voice</name>
++        <version>5</version>
++        <fqname>IRadioVoice/slot2</fqname>
++    </hal>
++    <hal format="hidl">
++        <name>vendor.lge.hardware.radio</name>
++        <transport>hwbinder</transport>
++        <fqname>@2.0::ILgeRadio/lge_radio2</fqname>
++        <fqname>@2.0::ILgeRadio/radio2_wifi</fqname>
++    </hal>
++</manifest>
+diff --git a/manifest_odm.xml b/manifest_odm.xml
+new file mode 100644
+index 0000000..fdf693e
+--- /dev/null
++++ b/manifest_odm.xml
+@@ -0,0 +1,18 @@
++<!--
++    Copyright (C) 2026 sonseh
++    SPDX-License-Identifier: Apache-2.0
++-->
++<manifest version="2.0" type="device">
++    <!-- The stock fragments declare both 1.1/default and 2.1/default.
++         Replace only major version 1, retaining Qualcomm's private instance.
++         The framework uses the stock 2.1/default declaration at FCM 7. -->
++    <hal format="hidl" override="true">
++        <name>android.hardware.gnss</name>
++        <transport>hwbinder</transport>
++        <version>1.0</version>
++        <interface>
++            <name>IGnss</name>
++            <instance>gnss_vendor</instance>
++        </interface>
++    </hal>
++</manifest>
+diff --git a/rootdir/etc/init/hw/init.qcom.rc b/rootdir/etc/init/hw/init.qcom.rc
+index cec739d..beb4a42 100644
+--- a/rootdir/etc/init/hw/init.qcom.rc
++++ b/rootdir/etc/init/hw/init.qcom.rc
+@@ -211,6 +211,7 @@ on post-fs-data
+ 
+     # Create directory for radio
+     mkdir /data/vendor/radio 0770 system radio
++    mkdir /mnt/vendor/persist-lg/lgdata 0775 radio radio
+     rm /data/vendor/radio/shmbus
+ 
+     # Create directory for modem_config
+@@ -273,10 +274,12 @@ on post-fs-data
+     mkdir /data/vendor/tui 0700 system drmrpc
+ 
+     start vendor.qcrild
+-    start vendor.qcrild2
+     start vendor.dataqti
+     start vendor.dataadpl
+ 
++on post-fs-data && property:ro.boot.vendor.lge.sim_num=2
++    start vendor.qcrild2
++
+ on property:vold.decrypt=trigger_load_persist_props
+     #LGE - Start time daemon early so that the system time can be set early
+     start time_daemon
+diff --git a/rootdir/etc/init/hw/init.target.rc b/rootdir/etc/init/hw/init.target.rc
+index 1b3bfa1..ebb0fa8 100644
+--- a/rootdir/etc/init/hw/init.target.rc
++++ b/rootdir/etc/init/hw/init.target.rc
+@@ -202,11 +202,3 @@ service hbtp /system/vendor/bin/hbtp_daemon
+      group system
+      capabilities SYS_NICE
+      disabled
+-
+-service vendor.contexthub-hal-1-0 /vendor/bin/hw/android.hardware.contexthub@1.0-service
+-    override
+-    class hal
+-    interface android.hardware.contexthub@1.0::IContexthub default
+-    user system
+-    group system
+-    disabled
+-- 
+2.47.3
+

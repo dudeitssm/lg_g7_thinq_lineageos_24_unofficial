@@ -1,0 +1,32 @@
+From 93cc5cd660bb49acbde60e6afbbf5cdf7e13d175 Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Sat, 12 Dec 2026 20:51:24 +0900
+Subject: [PATCH 24/26] sdm845-common: sepolicy: Label laf and oem by their UFS
+ by-name path
+
+ueventd labels a block device node by its own symlinks, which on this
+platform are /dev/block/platform/soc/1d84000.ufshc/by-name/<name>. An
+entry under /dev/block/bootdevice/by-name only relabels that symlink,
+so sda18 (laf_a) and sde16 (oem_a) stayed block_device and the boot
+control HAL still logged "Unable to stat" for both. Use the platform
+path like the other A/B entries in the common policy.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: Iab81ac4f4abc0abf6fc59d2ba689863ffc5f3710
+---
+ sepolicy/vendor/file_contexts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/sepolicy/vendor/file_contexts b/sepolicy/vendor/file_contexts
+index 6514c65..551bb6f 100644
+--- a/sepolicy/vendor/file_contexts
++++ b/sepolicy/vendor/file_contexts
+@@ -34,4 +34,4 @@
+ /sys/devices/virtual/input/input[0-9]+/set_delay_ms           u:object_r:sysfs_ldaf:s0
+ 
+ # LG A/B partitions the boot control HAL stats
+-/dev/block/bootdevice/by-name/(laf|oem)_[ab]             u:object_r:vendor_ab_block_device:s0
++/dev/block/platform/soc/1d84000.ufshc/by-name/(laf|oem)_[ab]             u:object_r:vendor_ab_block_device:s0
+-- 
+2.47.3
+

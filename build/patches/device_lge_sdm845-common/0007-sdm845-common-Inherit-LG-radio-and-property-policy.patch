@@ -1,0 +1,213 @@
+From 76b163873dfbca9cf741e33d9bf2ae0f2c235965 Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Sun, 6 Dec 2026 14:09:39 +0900
+Subject: [PATCH 07/26] sdm845-common: Inherit LG radio and property policy
+
+hardware/lge now declares the LGData attributes, domain, hwservice and
+binder rules (including the AIDL radio bridge), the QNI domain and the
+LG, USB, thermal and charging properties. Drop the duplicates and keep
+the local LGData socket and rild diag rules plus the camera, region,
+USB prefix, sensor and media entries.
+
+Use the shared LGData, radio and NXP hwservice contexts; keep the stock
+LG fingerprint extension label and drop the stale nxpese spelling.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: Ifd8c725c2f5ccaf37f4274e082a50e9c55d901b8
+---
+ sepolicy/vendor/attributes            |  3 ---
+ sepolicy/vendor/hal_lgdata.te         |  5 -----
+ sepolicy/vendor/hal_lgdata_default.te |  7 -------
+ sepolicy/vendor/hwservice.te          |  1 -
+ sepolicy/vendor/hwservice_contexts    |  6 ------
+ sepolicy/vendor/property.te           |  4 ----
+ sepolicy/vendor/property_contexts     | 30 ---------------------------
+ sepolicy/vendor/qni.te                | 20 ------------------
+ sepolicy/vendor/rild.te               |  7 -------
+ sepolicy/vendor/vendor_init.te        | 12 -----------
+ 10 files changed, 95 deletions(-)
+ delete mode 100644 sepolicy/vendor/attributes
+ delete mode 100644 sepolicy/vendor/hal_lgdata.te
+ delete mode 100644 sepolicy/vendor/hwservice.te
+ delete mode 100644 sepolicy/vendor/qni.te
+
+diff --git a/sepolicy/vendor/attributes b/sepolicy/vendor/attributes
+deleted file mode 100644
+index bb0ab24..0000000
+--- a/sepolicy/vendor/attributes
++++ /dev/null
+@@ -1,3 +0,0 @@
+-attribute hal_lgdata;
+-attribute hal_lgdata_client;
+-attribute hal_lgdata_server;
+diff --git a/sepolicy/vendor/hal_lgdata.te b/sepolicy/vendor/hal_lgdata.te
+deleted file mode 100644
+index ec3a43e..0000000
+--- a/sepolicy/vendor/hal_lgdata.te
++++ /dev/null
+@@ -1,5 +0,0 @@
+-binder_call(hal_lgdata_client, hal_lgdata_server)
+-binder_call(hal_lgdata_server, hal_lgdata_client)
+-
+-add_hwservice(hal_lgdata_server, hal_lgdata_hwservice)
+-allow hal_lgdata_client hal_lgdata_hwservice:hwservice_manager find;
+diff --git a/sepolicy/vendor/hal_lgdata_default.te b/sepolicy/vendor/hal_lgdata_default.te
+index f45abfc..af84ed9 100644
+--- a/sepolicy/vendor/hal_lgdata_default.te
++++ b/sepolicy/vendor/hal_lgdata_default.te
+@@ -1,8 +1 @@
+-type hal_lgdata_default, domain;
+-hal_server_domain(hal_lgdata_default, hal_lgdata)
+-
+-type hal_lgdata_default_exec, exec_type, vendor_file_type, file_type;
+-init_daemon_domain(hal_lgdata_default)
+-
+-allow hal_lgdata_default self:qipcrtr_socket create;
+ allow hal_lgdata_default self:socket create;
+diff --git a/sepolicy/vendor/hwservice.te b/sepolicy/vendor/hwservice.te
+deleted file mode 100644
+index 3b7711d..0000000
+--- a/sepolicy/vendor/hwservice.te
++++ /dev/null
+@@ -1 +0,0 @@
+-type hal_lgdata_hwservice, hwservice_manager_type;
+diff --git a/sepolicy/vendor/hwservice_contexts b/sepolicy/vendor/hwservice_contexts
+index d3c6da2..6a63b8d 100644
+--- a/sepolicy/vendor/hwservice_contexts
++++ b/sepolicy/vendor/hwservice_contexts
+@@ -1,7 +1 @@
+-vendor.lge.hardware.lgdata::ILgData                                     u:object_r:hal_lgdata_hwservice:s0
+-vendor.lge.hardware.lgdata::ILgDataVendorRil                            u:object_r:hal_lgdata_hwservice:s0
+ vendor.lge.hardware.biometrics.fingerprint::ILgeBiometricsFingerprint   u:object_r:hal_fingerprint_hwservice:s0
+-vendor.lge.hardware.radio::ILgeRadio                                    u:object_r:hal_telephony_hwservice:s0
+-vendor.nxp.nxpnfc::INxpNfc                                              u:object_r:hal_nfc_hwservice:s0
+-vendor.nxp.nxpnfc::INxpEse                                              u:object_r:hal_nfc_hwservice:s0
+-vendor.nxp.nxpese::INxpEse                                              u:object_r:hal_nfc_hwservice:s0
+diff --git a/sepolicy/vendor/property.te b/sepolicy/vendor/property.te
+index 6350f18..3e6d8d3 100644
+--- a/sepolicy/vendor/property.te
++++ b/sepolicy/vendor/property.te
+@@ -1,6 +1,2 @@
+ vendor_internal_prop(vendor_sensors_prop)
+-vendor_internal_prop(vendor_lge_misc_prop)
+-vendor_internal_prop(vendor_lge_usb_prop);
+-vendor_internal_prop(vendor_qni_prop)
+ vendor_internal_prop(media_settings_prop)
+-vendor_internal_prop(thermal-engine_prop);
+diff --git a/sepolicy/vendor/property_contexts b/sepolicy/vendor/property_contexts
+index 52eb208..601d12d 100644
+--- a/sepolicy/vendor/property_contexts
++++ b/sepolicy/vendor/property_contexts
+@@ -1,6 +1,3 @@
+-# Audio
+-ro.vendor.lge.feature.use_audio_headset_type_ext    u:object_r:vendor_audio_prop:s0
+-
+ # Camera
+ persist.vendor.lge.camera.                          u:object_r:camera_prop:s0
+ ro.vendor.lge.aux.camera                            u:object_r:camera_prop:s0
+@@ -8,34 +5,7 @@ vendor.lge.camera.pd_test.result                    u:object_r:camera_prop:s0
+ vendor.lge.faceprint.use.camera                     u:object_r:camera_prop:s0
+ 
+ # LGE Misc
+-ro.vendor.lge.build.target_country                  u:object_r:vendor_lge_misc_prop:s0
+-ro.vendor.lge.build.target_operator                 u:object_r:vendor_lge_misc_prop:s0
+ ro.vendor.lge.build.target_region                   u:object_r:vendor_lge_misc_prop:s0
+-ro.vendor.lge.capp_cupss.op.dir                     u:object_r:vendor_lge_misc_prop:s0
+-ro.vendor.lge.capp_cupss.persistlg.dir              u:object_r:vendor_lge_misc_prop:s0
+-ro.vendor.lge.capp_cupss.rootdir                    u:object_r:vendor_lge_misc_prop:s0
+-ro.vendor.lge.swversion                             u:object_r:vendor_lge_misc_prop:s0
+-
+-# LiveDisplay
+-vendor.display.mode                                 u:object_r:vendor_display_prop:s0
+-
+-# Sensors
+-persist.vendor.sensors.enable.mag_filter            u:object_r:vendor_sensors_prop:s0
+-
+-# QNI
+-vendor.lge.qnovo.qni.cap_proj                       u:object_r:vendor_qni_prop:s0
+-vendor.lge.qnovo.qni.health                         u:object_r:vendor_qni_prop:s0
+-vendor.lge.qnovo.qni.safety                         u:object_r:vendor_qni_prop:s0
+-vendor.lge.qnovo.qni.v-t_warning                    u:object_r:vendor_qni_prop:s0
+-persist.vendor.lge.service.chg_mode                 u:object_r:vendor_qni_prop:s0
+-persist.vendor.lge.service.kernel.enable            u:object_r:vendor_qni_prop:s0
+-
+-# RIL
+-vendor.lge.data.net.iwlan.                          u:object_r:vendor_radio_prop:s0
+-vendor.lge.ril.                                     u:object_r:vendor_radio_prop:s0
+-
+-# Thermal
+-persist.vendor.lge.sys.thermald_miti_off            u:object_r:thermal-engine_prop:s0
+ 
+ # USB
+ ro.vendor.lge.usb.                                  u:object_r:vendor_lge_usb_prop:s0
+diff --git a/sepolicy/vendor/qni.te b/sepolicy/vendor/qni.te
+deleted file mode 100644
+index efe68ba..0000000
+--- a/sepolicy/vendor/qni.te
++++ /dev/null
+@@ -1,20 +0,0 @@
+-type qni, domain;
+-
+-type qni_exec, exec_type, vendor_file_type, file_type;
+-init_daemon_domain(qni)
+-
+-allow qni sysfs_qnovo:dir { r_file_perms search };
+-allow qni sysfs_qnovo:file rw_file_perms;
+-allow qni sysfs_battery_supply:dir { r_dir_perms search };
+-allow qni sysfs_battery_supply:file rw_file_perms;
+-
+-allow qni power_file:dir rw_dir_perms;
+-allow qni power_file:file rw_file_perms;
+-
+-allow qni kmsg_device:chr_file rw_file_perms;
+-
+-allow qni qni:netlink_kobject_uevent_socket { read create setopt bind };
+-
+-#allow qni qni:capability { block_suspend net_admin };
+-
+-set_prop(qni, vendor_qni_prop)
+diff --git a/sepolicy/vendor/rild.te b/sepolicy/vendor/rild.te
+index 79a5dfe..4ba75e9 100644
+--- a/sepolicy/vendor/rild.te
++++ b/sepolicy/vendor/rild.te
+@@ -1,8 +1 @@
+-get_prop(rild, vendor_lge_misc_prop)
+-get_prop(rild, boot_status_prop)
+-
+-allow rild hal_lgdata_hwservice:hwservice_manager find;
+ allow rild diag_device:chr_file rw_file_perms;
+-
+-binder_call(rild, hal_lgdata_hwservice)
+-binder_call(rild, hal_lgdata_default)
+diff --git a/sepolicy/vendor/vendor_init.te b/sepolicy/vendor/vendor_init.te
+index 1787619..9338ee2 100644
+--- a/sepolicy/vendor/vendor_init.te
++++ b/sepolicy/vendor/vendor_init.te
+@@ -3,24 +3,12 @@ typeattribute vendor_init data_between_core_and_vendor_violators;
+ # Allow vendor_init to check encryption status of system_data_file
+ allow vendor_init system_data_file:dir { ioctl open read setattr };
+ 
+-allow vendor_init tmpfs:dir create_dir_perms;
+-
+ # Get prop
+ get_prop(vendor_init, persist_debug_prop)
+ 
+ # Set prop
+ set_prop(vendor_init, audio_prop)
+-set_prop(vendor_init, vendor_audio_prop)
+ set_prop(vendor_init, camera_prop)
+-set_prop(vendor_init, vendor_persist_dpm_prop)
+-set_prop(vendor_init, vendor_lge_misc_prop)
+-set_prop(vendor_init, vendor_lge_usb_prop)
+-set_prop(vendor_init, vendor_qni_prop)
+-set_prop(vendor_init, vendor_sensors_prop)
+ set_prop(vendor_init, vendor_ssr_prop)
+ set_prop(vendor_init, qcom_ims_prop)
+ set_prop(vendor_init, media_settings_prop)
+-
+-allow vendor_init persdata_block_device:dir relabelto;
+-
+-allow vendor_init sec_block_device:blk_file r_file_perms;
+-- 
+2.47.3
+

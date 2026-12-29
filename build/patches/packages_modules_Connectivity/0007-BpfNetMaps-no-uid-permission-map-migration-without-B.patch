@@ -1,0 +1,49 @@
+From cc12a3b6bca06b2cfe0021bb3a65a02ccb631294 Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Wed, 9 Dec 2026 21:49:57 +0900
+Subject: [PATCH 07/14] BpfNetMaps: no uid permission map migration without BPF
+
+On kernels without BPF the uid permission chunk map is null, but
+Android 17 still enabled permission propagation: PermissionMonitor's
+constructor registered a PermissionBpfMap and system_server crashed
+with an NPE in setChunkPermListForUids. Report uid migration and
+permission propagation as disabled when the map is missing, so
+PermissionMonitor keeps the legacy path.
+
+Change-Id: If5092b54c344a772cc2109d15f7adda44fae438f
+
+Assisted-by: LLM - Claude Opus 5.5
+(cherry picked from commit 3d33d401624dfcad23e08ec4bc90decc24d8b450)
+Change-Id: I839625e5d94a50aabe5d1edd2fe5f04e16c60761
+---
+ service/src/com/android/server/BpfNetMaps.java | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/service/src/com/android/server/BpfNetMaps.java b/service/src/com/android/server/BpfNetMaps.java
+index e54e7ab4ba..8ec4cb6044 100644
+--- a/service/src/com/android/server/BpfNetMaps.java
++++ b/service/src/com/android/server/BpfNetMaps.java
+@@ -242,7 +242,8 @@ public class BpfNetMaps {
+      * value is process stable.
+      */
+     public boolean isUidMigrationEnabled() {
+-        return sPermissionMapUidMigrationEnabled;
++        // Kernels without BPF have no uid permission chunk map; keep the legacy permission path.
++        return sUidPermissionChunkMap != null && sPermissionMapUidMigrationEnabled;
+     }
+ 
+     /**
+@@ -280,7 +281,9 @@ public class BpfNetMaps {
+      * Enable new permission propagation API when uid migration is enabled
+      */
+     public boolean isPermissionPropagationEnabled() {
+-        return sPermissionMapUidMigrationEnabled && mDeps.isAccessLocalNetworkPermissionEnabled();
++        // Kernels without BPF have no uid permission chunk map; keep the legacy permission path.
++        return sUidPermissionChunkMap != null
++                && sPermissionMapUidMigrationEnabled && mDeps.isAccessLocalNetworkPermissionEnabled();
+     }
+ 
+     public static boolean isL4sSupported() {
+-- 
+2.47.3
+

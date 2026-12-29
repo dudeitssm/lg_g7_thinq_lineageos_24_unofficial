@@ -1,0 +1,31 @@
+From ac3d1ec491366a5fc38c501fea60011616f4df83 Mon Sep 17 00:00:00 2001
+From: Alberto Ponces <ponces26@gmail.com>
+Date: Thu, 20 Jun 2024 12:38:58 +0100
+Subject: [PATCH 01/14] Revert "netdupdatable: add back abort() on init() fail"
+
+This reverts commit ff845a642bc988f960c77ac60664560f8cdc7ee3.
+
+(cherry picked from commit 674dfaefbb30e6cb4f1856fe71e0b466e0d3c15f)
+Change-Id: Ie5d6f0d55fd587b545d50b19b2bf28c08b3801b1
+(cherry picked from commit d41bfaeab660bdf22dc96b6709543933f58e8cd6)
+---
+ bpf/netd/NetdUpdatable.cpp | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/bpf/netd/NetdUpdatable.cpp b/bpf/netd/NetdUpdatable.cpp
+index 8b2b4dccbb..9602b4212c 100644
+--- a/bpf/netd/NetdUpdatable.cpp
++++ b/bpf/netd/NetdUpdatable.cpp
+@@ -32,7 +32,8 @@ int libnetd_updatable_init(const char* cg2_path) {
+     android::base::Result<void> ret = sBpfHandler.init(cg2_path);
+     if (!ret.ok()) {
+         LOG(ERROR) << __func__ << ": Failed: " << ret.error().message();
+-        abort();
++        int err = ret.error().code();
++        return err > 0 ? -err : -1;
+     }
+     return 0;
+ }
+-- 
+2.47.3
+

@@ -1,0 +1,55 @@
+From 9c678d24f82cfb27b0de4a74f7849494c086d0bf Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Thu, 10 Dec 2026 00:54:37 +0900
+Subject: [PATCH 14/26] sdm845-common: let prng_seeder wait for /dev/hw_random
+
+prng_seeder starts in early-init and on Android 17 tries the hardware
+RNG node only once by default. On judyp /dev/hw_random (msm_rng) only
+exists after ueventd's coldboot, so the seeder logged "Timed out opening
+hwrng /dev/hw_random" and parked itself for the rest of the boot.
+Override the service from the product partition with a 10 s wait.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: Ie0ca1eb7587e528cebe6fe4495a3f8560d8633f1
+---
+ rootdir/etc/prng_seeder.judy.rc | 12 ++++++++++++
+ sdm845.mk                       |  4 ++++
+ 2 files changed, 16 insertions(+)
+ create mode 100644 rootdir/etc/prng_seeder.judy.rc
+
+diff --git a/rootdir/etc/prng_seeder.judy.rc b/rootdir/etc/prng_seeder.judy.rc
+new file mode 100644
+index 0000000..6d4393c
+--- /dev/null
++++ b/rootdir/etc/prng_seeder.judy.rc
+@@ -0,0 +1,12 @@
++# SPDX-License-Identifier: Apache-2.0
++# Copyright (C) 2026 sonseh
++#
++# prng_seeder starts in early-init and by default tries /dev/hw_random only once (--timeout-ms 0). Here
++# the msm_rng node only appears once ueventd's coldboot has run, so the seeder gave up and parked itself
++# ("Timed out opening hwrng /dev/hw_random"). Same service, but wait up to 10 s for the node.
++service prng_seeder /system/bin/prng_seeder --timeout-ms 10000 --retry-interval-ms 50
++    override
++    user prng_seeder
++    group prng_seeder
++    stdio_to_kmsg
++    socket prng_seeder stream+listen 0666 prng_seeder prng_seeder
+diff --git a/sdm845.mk b/sdm845.mk
+index 456273f..d1eb29c 100644
+--- a/sdm845.mk
++++ b/sdm845.mk
+@@ -174,6 +174,10 @@ PRODUCT_COPY_FILES += \
+     $(LOCAL_PATH)/rootdir/etc/init.hardware.rc:$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/init.$(DEVICE_NAME).rc \
+     $(LOCAL_PATH)/rootdir/etc/ueventd.rc:$(TARGET_COPY_OUT_VENDOR)/etc/ueventd.rc
+ 
++# prng_seeder: wait for /dev/hw_random (the override has to come from a partition parsed after /system)
++PRODUCT_COPY_FILES += \
++    $(LOCAL_PATH)/rootdir/etc/prng_seeder.judy.rc:$(TARGET_COPY_OUT_PRODUCT)/etc/init/prng_seeder.judy.rc
++
+ $(foreach f,$(wildcard $(LOCAL_PATH)/rootdir/etc/init/hw/*.rc),\
+         $(eval PRODUCT_COPY_FILES += $(f):$(TARGET_COPY_OUT_VENDOR)/etc/init/hw/$(notdir $f)))
+ $(foreach f,$(wildcard $(LOCAL_PATH)/rootdir/etc/init/*.rc),\
+-- 
+2.47.3
+

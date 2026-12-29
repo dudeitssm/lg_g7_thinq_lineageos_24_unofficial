@@ -1,0 +1,61 @@
+From edb98954a69452a15e9a4144b245aae02563947c Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Wed, 9 Dec 2026 21:49:57 +0900
+Subject: [PATCH 06/14] netbpfload: skip BPF setup on kernels without eBPF
+
+On a kernel without eBPF (ro.kernel.ebpf.supported=false, msm8974 with
+3.4) there is no bpf syscall and no /sys/fs/bpf, so netbpfload fails
+creating its pin directories and init reboots with bpfloader-failed;
+the platform bpfloader it would hand over to exits on the same
+failure. Set bpf.progs_loaded, which netd and the rest of boot wait
+for, and exit successfully instead.
+
+Replaces LineageOS-UL's 21 changes to NetBpfLoad.cpp ("netbpfload:
+Support no-bpf usecase" and the NetBpfLoad part of "Support
+non-working BPF maps on old BPF-less kernel").
+
+Change-Id: I57adebbe467ab06110c19ca98c890ce9a9f8bb86
+(cherry picked from commit 426aa79ad780031756c49b726d756679c7187157)
+(cherry picked from commit 05629bd0d99f04557dc007ccc970c11e2bfe4661)
+
+Assisted-by: LLM - Claude Opus 5.5
+(cherry picked from commit aed7d26ca96e0ff9de689cb674c5a18889823eb7)
+Change-Id: Ia9d80e9d2f90d67ce667e48faae7e5c8e269ac19
+---
+ bpf/loader/NetBpfLoad.cpp | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/bpf/loader/NetBpfLoad.cpp b/bpf/loader/NetBpfLoad.cpp
+index 7ba3247dcc..b6c2c39901 100644
+--- a/bpf/loader/NetBpfLoad.cpp
++++ b/bpf/loader/NetBpfLoad.cpp
+@@ -71,6 +71,7 @@ using android::base::GetIntProperty;
+ using android::base::GetProperty;
+ using android::base::InitLogging;
+ using android::base::KernelLogger;
++using android::base::GetBoolProperty;
+ using android::base::SetProperty;
+ using android::base::Split;
+ using android::base::unique_fd;
+@@ -1731,6 +1732,18 @@ static int doLoad(char** argv, char * const envp[]) {
+         return 22;
+     }
+ 
++    // Kernels without eBPF (ro.kernel.ebpf.supported=false, e.g. 3.4) have neither the bpf syscall nor
++    // /sys/fs/bpf, so there is nothing to load or pin, and failing here reboots the device. Report the
++    // programs as loaded (what 'netbpfload done' does at the end of a normal run) and stop.
++    if (!GetBoolProperty("ro.kernel.ebpf.supported", true)) {
++        ALOGW("Kernel without eBPF support (ro.kernel.ebpf.supported=false), skipping BPF setup.");
++        if (!SetProperty("bpf.progs_loaded", "1")) {
++            ALOGE("Failed to set bpf.progs_loaded property to 1.");
++            return 125;
++        }
++        return 0;
++    }
++
+     if (runningAsRoot) {
+         // Note: writing this proc file requires being root (always the case on V+)
+ 
+-- 
+2.47.3
+

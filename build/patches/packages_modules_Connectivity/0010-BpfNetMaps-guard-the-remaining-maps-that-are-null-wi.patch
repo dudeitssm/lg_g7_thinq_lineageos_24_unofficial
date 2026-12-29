@@ -1,0 +1,126 @@
+From 5db91fc017069ec787bfd5ed8fad03003ae8af35 Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Wed, 9 Dec 2026 21:49:57 +0900
+Subject: [PATCH 10/14] BpfNetMaps: guard the remaining maps that are null
+ without BPF
+
+Android 17's local network protection and L4S code paths use the
+local net access, uid host allowlist, cache generation id, uid
+permission chunk and L4S maps without null checks. On kernels without
+BPF those maps are null, and system_server died in
+incrementLnpGenerationId as soon as a network was torn down after
+boot. Return a harmless default (access allowed, nothing to update)
+when the map is missing.
+
+Change-Id: Ia5624ede73a98af2158265a77f45e1ed78c85a87
+
+Assisted-by: LLM - Claude Opus 5.5
+(cherry picked from commit f41eaf98a99171e47d93c792831399e047d2b322)
+Change-Id: I7b24952d4e4dc0f7e9b5a8b4476db8a31e1e1f44
+---
+ service/src/com/android/server/BpfNetMaps.java | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/service/src/com/android/server/BpfNetMaps.java b/service/src/com/android/server/BpfNetMaps.java
+index ac6cc4b786..b29c6845a8 100644
+--- a/service/src/com/android/server/BpfNetMaps.java
++++ b/service/src/com/android/server/BpfNetMaps.java
+@@ -1567,6 +1567,7 @@ public class BpfNetMaps {
+      */
+     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+     public void setChunkPermListForUids(final SparseIntArray permissionsUids) {
++        if (sUidPermissionChunkMap == null) return; // no BPF maps on old kernels
+         throwIfUidMigrationIsDisabled(
+             "setChunkPermListForUids is not available when flag permission_map_uid_migration" +
+             " is disabled");
+@@ -1753,6 +1754,7 @@ public class BpfNetMaps {
+     private void forEachUidPermission(
+         ThrowingBiConsumer<Integer, Integer> action
+     ) throws ErrnoException {
++        if (sUidPermissionChunkMap == null) return; // no BPF maps on old kernels
+         sUidPermissionChunkMap.forEach((chunkId, chunk) -> {
+             for(int index = 0; index < chunk.val.length; index++) {
+                 int shift = 0;
+@@ -1862,6 +1864,7 @@ public class BpfNetMaps {
+     @RequiresApi(Build.VERSION_CODES.CUR_DEVELOPMENT)
+     public boolean getLocalNetAccess(final int lpmBitlen, @Nullable final String iface,
+             final InetAddress address, final int protocol, final int remotePort) {
++        if (sLocalNetAccessMap == null) return true; // no BPF maps on old kernels
+         throwIfPre25Q2("getLocalNetAccess is not available on pre-B devices");
+         final int ifIndex;
+         if (iface == null) {
+@@ -1895,6 +1898,7 @@ public class BpfNetMaps {
+      * @param enabled The new status for L4S. Must be true or false.
+      */
+     public void setL4sEnabled(boolean enabled) {
++        if (sL4sEnabledMap == null) return; // no BPF maps on old kernels
+         throwIfL4sNotSupported();
+ 
+         try {
+@@ -1910,6 +1914,7 @@ public class BpfNetMaps {
+      * @return The current L4S enabled status.
+      */
+     public boolean isL4sEnabled() {
++        if (sL4sEnabledMap == null) return false; // no BPF maps on old kernels
+         throwIfL4sNotSupported();
+ 
+         try {
+@@ -2000,6 +2005,7 @@ public class BpfNetMaps {
+      */
+     @RequiresApi(Build.VERSION_CODES.BAKLAVA)
+     public void removeLocalNetUidAccess(final int uid, @NonNull final String iface) {
++        if (sLocalNetUidHostAllowlistMap == null) return; // no BPF maps on old kernels
+         throwIfPre25Q2("removeLocalNetUidAccess is not available on pre-B devices");
+         final int ifIndex = mInterfaceTracker.getInterfaceIndex(iface);
+         if (ifIndex == 0) {
+@@ -2042,6 +2048,7 @@ public class BpfNetMaps {
+      */
+     @RequiresApi(Build.VERSION_CODES.BAKLAVA)
+     public void removeLocalNetHostAllowlistForInterface(final int ifIndex) {
++        if (sLocalNetUidHostAllowlistMap == null) return; // no BPF maps on old kernels
+         throwIfPre25Q2("removeLocalNetHostAllowlistForInterface is not available on pre-B devices");
+         synchronized (sLocalNetAccessLock) {
+             incrementLnpGenerationId(true);
+@@ -2100,6 +2107,7 @@ public class BpfNetMaps {
+     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+     @VisibleForTesting
+     public int getChunkPermForUid(final int uid) {
++        if (sUidPermissionChunkMap == null) return 0; // no BPF maps on old kernels
+         throwIfUidMigrationIsDisabled(
+             "getChunkPermForUid is not available when flag" +
+             " permission_map_uid_migration is disabled");
+@@ -2374,6 +2382,7 @@ public class BpfNetMaps {
+ 
+     @GuardedBy("sLocalNetAccessLock")
+     private void incrementLnpGenerationId(boolean expectEven) throws IllegalStateException {
++        if (sLocalNetCacheGenerationIdMap == null) return; // no BPF maps on old kernels
+         if (expectEven != ((sLnpGenerationID & 1) == 0)) {
+             throw new IllegalStateException(
+                     "Parity error in the local net cache generation ID. This should never happen.");
+@@ -2388,6 +2397,7 @@ public class BpfNetMaps {
+ 
+     @GuardedBy("sLocalNetAccessLock")
+     private void updateLocalNetAccessMap(final LocalNetAccessKey key, final boolean isAllowed) {
++        if (sLocalNetAccessMap == null) return; // no BPF maps on old kernels
+         int eventType =
+                 CORE_NETWORKING_CRITICAL_COUNTS_EVENT_OCCURRED__EVENT_TYPE__CRITICAL_COUNTS_EVENT_TYPE_LNP_TRIE_NET_OK;
+         try {
+@@ -2409,6 +2419,7 @@ public class BpfNetMaps {
+     @GuardedBy("sLocalNetAccessLock")
+     private void updateLocalNetUidHostAllowlistMap(final LocalNetUidHostAllowlistKey key,
+             final boolean isAllowed) {
++        if (sLocalNetUidHostAllowlistMap == null) return; // no BPF maps on old kernels
+         int eventType =
+                 CORE_NETWORKING_CRITICAL_COUNTS_EVENT_OCCURRED__EVENT_TYPE__CRITICAL_COUNTS_EVENT_TYPE_LNP_TRIE_HOST_OK;
+         try {
+@@ -2478,6 +2489,7 @@ public class BpfNetMaps {
+     }
+ 
+     private void dumpL4sEnabledConfig(final IndentingPrintWriter pw) {
++        if (sL4sEnabledMap == null) return; // no BPF maps on old kernels
+         try {
+             pw.println("sL4sEnabledMap: " + sL4sEnabledMap.get());
+         } catch (ErrnoException e) {
+-- 
+2.47.3
+

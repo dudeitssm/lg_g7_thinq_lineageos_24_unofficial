@@ -1,0 +1,28 @@
+From d0054dfd35ea168f9a9d658969a65410f2f2ded6 Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Sat, 12 Dec 2026 17:43:46 +0900
+Subject: [PATCH 22/26] sdm845-common: sepolicy: Let sensors.qti read the
+ persist sensors directory
+
+sensors.qti could search /mnt/vendor/persist but not the sensors
+directory below it (labeled vendor_persist_sensors_file by the QTI
+policy), so it could not read the calibration stored there.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: Ie9c67f88d555de242978a1ceef6d9f9f7a60171c
+---
+ sepolicy/vendor/sensors.te | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/sepolicy/vendor/sensors.te b/sepolicy/vendor/sensors.te
+index d3656f3..492dd57 100644
+--- a/sepolicy/vendor/sensors.te
++++ b/sepolicy/vendor/sensors.te
+@@ -4,3 +4,4 @@ allow vendor_sensors sns_file:dir rw_dir_perms;
+ allow vendor_sensors sns_file:file create_file_perms;
+ 
+ allow vendor_sensors_qti vendor_persist_file:dir search;
++r_dir_file(vendor_sensors_qti, vendor_persist_sensors_file)
+-- 
+2.47.3
+

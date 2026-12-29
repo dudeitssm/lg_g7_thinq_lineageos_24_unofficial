@@ -1,0 +1,35 @@
+From b06a0b4b59adff7d4396a839899b4d05938101c8 Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Sat, 12 Dec 2026 20:51:24 +0900
+Subject: [PATCH 26/26] sdm845-common: sepolicy: Let init.qcom.sensors.sh own
+ the sns registry
+
+The script chowns /mnt/vendor/sns/sensors/registry/registry/* to system
+before it starts sensors.qti. On 22.2 it ran as qti_init_shell, which
+had sns_file access; on 24.0 the common file_contexts put it in
+vendor_init-qcom-sensors-sh, which cannot even search the sns mount, so
+the chown silently failed. Allow just that step.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: I3307ff48e9c6804d922227321fcfdcdad8ec8fb7
+---
+ sepolicy/vendor/init-qcom-sensors-sh.te | 7 +++++++
+ 1 file changed, 7 insertions(+)
+ create mode 100644 sepolicy/vendor/init-qcom-sensors-sh.te
+
+diff --git a/sepolicy/vendor/init-qcom-sensors-sh.te b/sepolicy/vendor/init-qcom-sensors-sh.te
+new file mode 100644
+index 0000000..d8edfbe
+--- /dev/null
++++ b/sepolicy/vendor/init-qcom-sensors-sh.te
+@@ -0,0 +1,7 @@
++# SPDX-License-Identifier: Apache-2.0
++# Copyright (C) 2026 sonseh
++
++# init.qcom.sensors.sh hands LG's sensor registry on the sns partition to system.
++allow vendor_init-qcom-sensors-sh sns_file:dir r_dir_perms;
++allow vendor_init-qcom-sensors-sh sns_file:file { getattr setattr };
++allow vendor_init-qcom-sensors-sh self:capability chown;
+-- 
+2.47.3
+

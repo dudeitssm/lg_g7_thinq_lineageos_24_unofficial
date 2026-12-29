@@ -1,0 +1,31 @@
+From 69ba0fa89ca53289a78eefff220eea900cb87359 Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Sat, 12 Dec 2026 17:43:46 +0900
+Subject: [PATCH 21/26] sdm845-common: sepolicy: Label LG's laf and oem
+ partitions as A/B
+
+The boot control HAL walks every A/B partition and could not stat laf_a
+and oem_a ("Unable to stat block device ... Permission denied"), which
+were left as block_device. Label LG's laf and oem slots like the other
+A/B partitions so the HAL can check them.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: I06fd179a881cccaabc44e9b25603926dcacd24cf
+---
+ sepolicy/vendor/file_contexts | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/sepolicy/vendor/file_contexts b/sepolicy/vendor/file_contexts
+index 4a00f8e..24d803f 100644
+--- a/sepolicy/vendor/file_contexts
++++ b/sepolicy/vendor/file_contexts
+@@ -33,3 +33,6 @@
+ /sys/devices/virtual/input/input[0-9]+/laser_offset_calibrate u:object_r:sysfs_ldaf:s0
+ /sys/devices/virtual/input/input[0-9]+/ldaf_thread_pause      u:object_r:sysfs_ldaf:s0
+ /sys/devices/virtual/input/input[0-9]+/set_delay_ms           u:object_r:sysfs_ldaf:s0
++
++# LG A/B partitions the boot control HAL stats
++/dev/block/bootdevice/by-name/(laf|oem)_[ab]             u:object_r:vendor_ab_block_device:s0
+-- 
+2.47.3
+

@@ -1,0 +1,124 @@
+From 51eed34815813ae0d4a8fda666d83bdb01d31f90 Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Sun, 6 Dec 2026 14:06:01 +0900
+Subject: [PATCH 02/16] scripts: sign-file, extract-cert: Build against
+ BoringSSL
+
+LineageOS 24.0 builds kernel host tools against the BoringSSL headers
+and libraries in prebuilts/kernel-build-tools. BoringSSL defines
+OPENSSL_NO_ENGINE and OPENSSL_IS_BORINGSSL and has no ENGINE API, so
+clang 22 stops on the undeclared ENGINE_* calls in sign-file and
+extract-cert (CONFIG_MODULE_SIG and CONFIG_SYSTEM_TRUSTED_KEYRING are
+set in lineageos_judyp_defconfig).
+
+Compile the PKCS#11 ENGINE paths only when the library has them, the
+same guards the Android common kernel and the LineageOS 24.0 sm8250
+kernel carry. Signing with the build's PEM key is unchanged.
+
+Local change for the LineageOS 24.0 port (not upstream).
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: Ica49b4a5af8ba69fc0ae30a0fb223c616be9760f
+---
+ scripts/extract-cert.c |  7 +++++++
+ scripts/sign-file.c    | 21 ++++++++++++---------
+ 2 files changed, 19 insertions(+), 9 deletions(-)
+
+diff --git a/scripts/extract-cert.c b/scripts/extract-cert.c
+index dd1a4bd70..68f73787d 100644
+--- a/scripts/extract-cert.c
++++ b/scripts/extract-cert.c
+@@ -56,6 +56,7 @@ static void display_openssl_errors(int l)
+ 	}
+ }
+ 
++#ifndef OPENSSL_IS_BORINGSSL
+ static void drain_openssl_errors(void)
+ {
+ 	const char *file;
+@@ -65,6 +66,7 @@ static void drain_openssl_errors(void)
+ 		return;
+ 	while (ERR_get_error_line(&file, &line)) {}
+ }
++#endif
+ 
+ #define ERR(cond, fmt, ...)				\
+ 	do {						\
+@@ -119,6 +121,10 @@ int main(int argc, char **argv)
+ 		fclose(f);
+ 		exit(0);
+ 	} else if (!strncmp(cert_src, "pkcs11:", 7)) {
++#ifdef OPENSSL_IS_BORINGSSL
++		ERR(1, "BoringSSL does not support extracting from PKCS#11");
++		exit(1);
++#else
+ 		ENGINE *e;
+ 		struct {
+ 			const char *cert_id;
+@@ -141,6 +147,7 @@ int main(int argc, char **argv)
+ 		ENGINE_ctrl_cmd(e, "LOAD_CERT_CTRL", 0, &parms, NULL, 1);
+ 		ERR(!parms.cert, "Get X.509 from PKCS#11");
+ 		write_cert(parms.cert);
++#endif
+ 	} else {
+ 		BIO *b;
+ 		X509 *x509;
+diff --git a/scripts/sign-file.c b/scripts/sign-file.c
+index e8d0ebdad..7da06f846 100755
+--- a/scripts/sign-file.c
++++ b/scripts/sign-file.c
+@@ -97,6 +97,7 @@ static void display_openssl_errors(int l)
+ 	}
+ }
+ 
++#ifndef OPENSSL_NO_ENGINE
+ static void drain_openssl_errors(void)
+ {
+ 	const char *file;
+@@ -106,6 +107,7 @@ static void drain_openssl_errors(void)
+ 		return;
+ 	while (ERR_get_error_line(&file, &line)) {}
+ }
++#endif
+ 
+ #define ERR(cond, fmt, ...)				\
+ 	do {						\
+@@ -140,7 +142,9 @@ static int pem_pw_cb(char *buf, int len, int w, void *v)
+ static EVP_PKEY *read_private_key(const char *private_key_name)
+ {
+ 	EVP_PKEY *private_key;
++	BIO *b;
+ 
++#ifndef OPENSSL_NO_ENGINE
+ 	if (!strncmp(private_key_name, "pkcs11:", 7)) {
+ 		ENGINE *e;
+ 
+@@ -158,17 +162,16 @@ static EVP_PKEY *read_private_key(const char *private_key_name)
+ 		private_key = ENGINE_load_private_key(e, private_key_name,
+ 						      NULL, NULL);
+ 		ERR(!private_key, "%s", private_key_name);
+-	} else {
+-		BIO *b;
+-
+-		b = BIO_new_file(private_key_name, "rb");
+-		ERR(!b, "%s", private_key_name);
+-		private_key = PEM_read_bio_PrivateKey(b, NULL, pem_pw_cb,
+-						      NULL);
+-		ERR(!private_key, "%s", private_key_name);
+-		BIO_free(b);
++		return private_key;
+ 	}
++#endif
+ 
++	b = BIO_new_file(private_key_name, "rb");
++	ERR(!b, "%s", private_key_name);
++	private_key = PEM_read_bio_PrivateKey(b, NULL, pem_pw_cb,
++					      NULL);
++	ERR(!private_key, "%s", private_key_name);
++	BIO_free(b);
+ 	return private_key;
+ }
+ 
+-- 
+2.34.1
+

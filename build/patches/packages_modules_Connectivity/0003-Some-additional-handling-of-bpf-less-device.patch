@@ -1,0 +1,44 @@
+From 56846052e5469ad4f094f04817285ce91d0c6979 Mon Sep 17 00:00:00 2001
+From: Pierre-Hugues Husson <phh@phh.me>
+Date: Mon, 16 Jun 2025 16:21:55 -0400
+Subject: [PATCH 03/14] Some additional handling of bpf-less device
+
+Change-Id: I7360ef049fd57d0f27a4579719b7ec05bba971b0
+(cherry picked from commit 579a64d481288e8eb137789f916568441c7037e0)
+(cherry picked from commit e9e1af2016739207b8310c84ef62a33babb80727)
+---
+ service/src/com/android/server/BpfNetMaps.java | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/service/src/com/android/server/BpfNetMaps.java b/service/src/com/android/server/BpfNetMaps.java
+index 725177a33b..4233268ae3 100644
+--- a/service/src/com/android/server/BpfNetMaps.java
++++ b/service/src/com/android/server/BpfNetMaps.java
+@@ -1762,6 +1762,7 @@ public class BpfNetMaps {
+             final InetAddress address, final int protocol, final int remotePort,
+             final boolean isAllowed) {
+         throwIfPre25Q2("addLocalNetAccess is not available on pre-B devices");
++        if (sLocalNetAccessMap == null) return;
+         if (iface == null) {
+             Log.e(TAG, "Null iface, skip addLocalNetAccess for " + address);
+             return;
+@@ -1798,6 +1799,7 @@ public class BpfNetMaps {
+     public void removeLocalNetAccess(final int lpmBitlen, @Nullable final String iface,
+             final InetAddress address, final int protocol, final int remotePort) {
+         throwIfPre25Q2("removeLocalNetAccess is not available on pre-B devices");
++        if (sLocalNetAccessMap == null) return;
+         final int ifIndex;
+         if (iface == null) {
+             ifIndex = 0;
+@@ -2045,7 +2047,7 @@ public class BpfNetMaps {
+         }
+ 
+         final int appId = UserHandle.getAppId(uid);
+-        if (sUidPermissionMap == null) return PERMISSION_INTERNET;
++        if (sUidPermissionMap == null) return TRAFFIC_PERMISSION_INTERNET;
+         try {
+             // Key of uid permission map is appId
+             // TODO: Rename map name
+-- 
+2.47.3
+

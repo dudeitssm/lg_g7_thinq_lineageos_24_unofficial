@@ -1,0 +1,37 @@
+From c45036d801a0769be3bb4d8dbbec725431759c0b Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Sun, 6 Dec 2026 14:09:39 +0900
+Subject: [PATCH 06/26] sdm845-common: Keep persdata labeled as the metadata
+ block device
+
+fstab.judy mounts the persdata partition at /metadata. The 22.2 tree
+labeled it metadata_block_device, but hardware/lge 24.0 now labels the
+same platform path persdata_abt_block_device for devices that mount it
+at /mnt/vendor/absolute, and the two specs cannot coexist.
+
+Label the /dev/block/by-name/persdata link instead: ueventd picks a
+literal alias over a regex match, so the partition keeps the platform
+metadata label and the rules init, fsck and vold have for it.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: I27f6f5cfd1b61fdc98bb6043b76c496fb8443785
+---
+ sepolicy/vendor/file_contexts | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/sepolicy/vendor/file_contexts b/sepolicy/vendor/file_contexts
+index 276fd1e..985daae 100644
+--- a/sepolicy/vendor/file_contexts
++++ b/sepolicy/vendor/file_contexts
+@@ -1,4 +1,8 @@
+ # Block devices
++# fstab.judy mounts persdata at /metadata. hardware/lge labels persdata for
++# its /mnt/vendor/absolute use with a regex; this literal by-name link wins
++# the best match, so the partition keeps the platform metadata label.
++/dev/block/by-name/persdata                                             u:object_r:metadata_block_device:s0
+ /dev/block/platform/soc/1d84000\.ufshc/by-name/dtbo                      u:object_r:dtbo_block_device:s0
+ /dev/block/platform/soc/1d84000\.ufshc/by-name/vbmeta                    u:object_r:vbmeta_block_device:s0
+ /dev/block/platform/soc/1d84000\.ufshc/by-name/vendor                    u:object_r:system_block_device:s0
+-- 
+2.47.3
+

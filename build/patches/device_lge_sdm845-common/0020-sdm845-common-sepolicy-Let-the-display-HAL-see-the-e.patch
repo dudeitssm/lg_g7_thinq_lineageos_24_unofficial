@@ -1,0 +1,31 @@
+From 2cbdeb638172d7e25911bc5e89d8076419ef06c9 Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Sat, 12 Dec 2026 17:43:46 +0900
+Subject: [PATCH 20/26] sdm845-common: sepolicy: Let the display HAL see the
+ end of the boot animation
+
+The QTI HWC2 HAL (hwc_display_builtin.cpp) checks service.bootanim.exit
+on every frame until it reads 1, and only then applies the default
+display mode and restores the color transform. Reading it was denied
+(about 1400 audit lines per boot), so that never happened. The legacy
+QTI policy granted this; the 24.0 legacy-um policy does not.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: If3e0326d2e4a62f67ed9c4d4dee0bf77f40d117f
+---
+ sepolicy/vendor/hal_graphics_composer_default.te | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/sepolicy/vendor/hal_graphics_composer_default.te b/sepolicy/vendor/hal_graphics_composer_default.te
+index b62f1ad..e3ae303 100644
+--- a/sepolicy/vendor/hal_graphics_composer_default.te
++++ b/sepolicy/vendor/hal_graphics_composer_default.te
+@@ -1 +1,5 @@
+ allow hal_graphics_composer_default vendor_persist_file:dir search;
++
++# HWCDisplayBuiltIn waits for service.bootanim.exit before it applies the
++# default display mode and restores the color transform
++get_prop(hal_graphics_composer_default, bootanim_system_prop)
+-- 
+2.47.3
+

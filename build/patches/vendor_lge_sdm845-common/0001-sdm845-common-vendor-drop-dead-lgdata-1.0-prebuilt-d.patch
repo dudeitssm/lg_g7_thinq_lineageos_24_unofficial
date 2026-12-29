@@ -1,0 +1,53 @@
+From 82d9584e94ea147c9513800364835d55c1a3bb79 Mon Sep 17 00:00:00 2001
+From: g7los24-build <g7los24@localhost.invalid>
+Date: Sun, 20 Dec 2026 23:31:46 +0000
+Subject: [PATCH] sdm845-common vendor: drop dead lgdata@1.0 prebuilt decl
+ (blob removed per sonseh 09/26; links source-built HIDL interface)
+
+Change-Id: Ia7b167adc45dcb65f5cf87f8d1ee0e6f62f0483b
+---
+ Android.bp | 28 ----------------------------
+ 1 file changed, 28 deletions(-)
+
+diff --git a/Android.bp b/Android.bp
+index eaa5ff1..d6d6837 100644
+--- a/Android.bp
++++ b/Android.bp
+@@ -11126,34 +11126,6 @@ cc_prebuilt_library_shared {
+     soc_specific: true,
+ }
+ 
+-cc_prebuilt_library_shared {
+-    name: "vendor.lge.hardware.lgdata@1.0",
+-    owner: "lge",
+-    strip: {
+-        none: true,
+-    },
+-    target: {
+-        android_arm64: {
+-            srcs: [
+-                "proprietary/vendor/lib64/vendor.lge.hardware.lgdata@1.0.so",
+-            ],
+-            shared_libs: [
+-                "libhidlbase",
+-                "liblog",
+-                "libutils",
+-                "libcutils",
+-                "libc++",
+-                "libc",
+-                "libm",
+-                "libdl",
+-            ],
+-        },
+-    },
+-    compile_multilib: "64",
+-    prefer: true,
+-    soc_specific: true,
+-}
+-
+ cc_prebuilt_library_shared {
+     name: "vendor.lge.hardware.lgdata@1.1",
+     owner: "lge",
+-- 
+2.47.3
+

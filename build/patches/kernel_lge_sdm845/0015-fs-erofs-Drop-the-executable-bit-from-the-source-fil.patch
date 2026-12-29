@@ -1,0 +1,126 @@
+From 488abfe054cd90819758f037276935a9689c8654 Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Sat, 12 Dec 2026 16:00:29 +0900
+Subject: [PATCH 15/16] fs/erofs: Drop the executable bit from the source files
+
+The EROFS backport added its sources with mode 755 because they were
+copied in from a Windows file system. They are plain source files.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: Ib31dfef68b9bf4495757437b1e9f3b34b2f6f2e2
+---
+ Documentation/filesystems/erofs.txt | 0
+ fs/erofs/Kconfig                    | 0
+ fs/erofs/Makefile                   | 0
+ fs/erofs/compress.h                 | 0
+ fs/erofs/data.c                     | 0
+ fs/erofs/decompressor.c             | 0
+ fs/erofs/dir.c                      | 0
+ fs/erofs/erofs_fs.h                 | 0
+ fs/erofs/inode.c                    | 0
+ fs/erofs/internal.h                 | 0
+ fs/erofs/namei.c                    | 0
+ fs/erofs/pcpubuf.c                  | 0
+ fs/erofs/super.c                    | 0
+ fs/erofs/tagptr.h                   | 0
+ fs/erofs/utils.c                    | 0
+ fs/erofs/xattr.c                    | 0
+ fs/erofs/xattr.h                    | 0
+ fs/erofs/zdata.c                    | 0
+ fs/erofs/zdata.h                    | 0
+ fs/erofs/zmap.c                     | 0
+ fs/erofs/zpvec.h                    | 0
+ include/trace/events/erofs.h        | 0
+ 22 files changed, 0 insertions(+), 0 deletions(-)
+ mode change 100755 => 100644 Documentation/filesystems/erofs.txt
+ mode change 100755 => 100644 fs/erofs/Kconfig
+ mode change 100755 => 100644 fs/erofs/Makefile
+ mode change 100755 => 100644 fs/erofs/compress.h
+ mode change 100755 => 100644 fs/erofs/data.c
+ mode change 100755 => 100644 fs/erofs/decompressor.c
+ mode change 100755 => 100644 fs/erofs/dir.c
+ mode change 100755 => 100644 fs/erofs/erofs_fs.h
+ mode change 100755 => 100644 fs/erofs/inode.c
+ mode change 100755 => 100644 fs/erofs/internal.h
+ mode change 100755 => 100644 fs/erofs/namei.c
+ mode change 100755 => 100644 fs/erofs/pcpubuf.c
+ mode change 100755 => 100644 fs/erofs/super.c
+ mode change 100755 => 100644 fs/erofs/tagptr.h
+ mode change 100755 => 100644 fs/erofs/utils.c
+ mode change 100755 => 100644 fs/erofs/xattr.c
+ mode change 100755 => 100644 fs/erofs/xattr.h
+ mode change 100755 => 100644 fs/erofs/zdata.c
+ mode change 100755 => 100644 fs/erofs/zdata.h
+ mode change 100755 => 100644 fs/erofs/zmap.c
+ mode change 100755 => 100644 fs/erofs/zpvec.h
+ mode change 100755 => 100644 include/trace/events/erofs.h
+
+diff --git a/Documentation/filesystems/erofs.txt b/Documentation/filesystems/erofs.txt
+old mode 100755
+new mode 100644
+diff --git a/fs/erofs/Kconfig b/fs/erofs/Kconfig
+old mode 100755
+new mode 100644
+diff --git a/fs/erofs/Makefile b/fs/erofs/Makefile
+old mode 100755
+new mode 100644
+diff --git a/fs/erofs/compress.h b/fs/erofs/compress.h
+old mode 100755
+new mode 100644
+diff --git a/fs/erofs/data.c b/fs/erofs/data.c
+old mode 100755
+new mode 100644
+diff --git a/fs/erofs/decompressor.c b/fs/erofs/decompressor.c
+old mode 100755
+new mode 100644
+diff --git a/fs/erofs/dir.c b/fs/erofs/dir.c
+old mode 100755
+new mode 100644
+diff --git a/fs/erofs/erofs_fs.h b/fs/erofs/erofs_fs.h
+old mode 100755
+new mode 100644
+diff --git a/fs/erofs/inode.c b/fs/erofs/inode.c
+old mode 100755
+new mode 100644
+diff --git a/fs/erofs/internal.h b/fs/erofs/internal.h
+old mode 100755
+new mode 100644
+diff --git a/fs/erofs/namei.c b/fs/erofs/namei.c
+old mode 100755
+new mode 100644
+diff --git a/fs/erofs/pcpubuf.c b/fs/erofs/pcpubuf.c
+old mode 100755
+new mode 100644
+diff --git a/fs/erofs/super.c b/fs/erofs/super.c
+old mode 100755
+new mode 100644
+diff --git a/fs/erofs/tagptr.h b/fs/erofs/tagptr.h
+old mode 100755
+new mode 100644
+diff --git a/fs/erofs/utils.c b/fs/erofs/utils.c
+old mode 100755
+new mode 100644
+diff --git a/fs/erofs/xattr.c b/fs/erofs/xattr.c
+old mode 100755
+new mode 100644
+diff --git a/fs/erofs/xattr.h b/fs/erofs/xattr.h
+old mode 100755
+new mode 100644
+diff --git a/fs/erofs/zdata.c b/fs/erofs/zdata.c
+old mode 100755
+new mode 100644
+diff --git a/fs/erofs/zdata.h b/fs/erofs/zdata.h
+old mode 100755
+new mode 100644
+diff --git a/fs/erofs/zmap.c b/fs/erofs/zmap.c
+old mode 100755
+new mode 100644
+diff --git a/fs/erofs/zpvec.h b/fs/erofs/zpvec.h
+old mode 100755
+new mode 100644
+diff --git a/include/trace/events/erofs.h b/include/trace/events/erofs.h
+old mode 100755
+new mode 100644
+-- 
+2.34.1
+

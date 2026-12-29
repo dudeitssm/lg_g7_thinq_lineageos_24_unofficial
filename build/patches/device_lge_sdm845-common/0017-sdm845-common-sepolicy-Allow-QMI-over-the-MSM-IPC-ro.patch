@@ -1,0 +1,52 @@
+From 6fc69ff802e44faaf2e3acb0e3547734a5412e64 Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Fri, 11 Dec 2026 20:34:37 +0900
+Subject: [PATCH 17/26] sdm845-common: sepolicy: Allow QMI over the MSM IPC
+ router
+
+QMI clients on this 4.9 kernel open AF_MSM_IPC sockets, which SELinux
+classes as "socket"; the shared Qualcomm policy now only covers
+qipcrtr_socket. Every QMI client was denied: the camera provider
+aborted on qmi_error in a loop, and GNSS, location, IMS, CNE, the time
+daemon and LGData could not reach the modem or the sensor hub.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: I670eaaa8dc0835ff63e42005c0dead0c6409d86f
+---
+ sepolicy/vendor/msm_ipc.te | 24 ++++++++++++++++++++++++
+ 1 file changed, 24 insertions(+)
+ create mode 100644 sepolicy/vendor/msm_ipc.te
+
+diff --git a/sepolicy/vendor/msm_ipc.te b/sepolicy/vendor/msm_ipc.te
+new file mode 100644
+index 0000000..eada9d7
+--- /dev/null
++++ b/sepolicy/vendor/msm_ipc.te
+@@ -0,0 +1,24 @@
++# SPDX-License-Identifier: Apache-2.0
++# Copyright (C) 2026 sonseh
++#
++# The 4.9 kernel carries QMI over the MSM IPC router (AF_MSM_IPC), which
++# SELinux classes as a plain "socket". The shared Qualcomm policy only grants
++# qipcrtr_socket (AF_QIPCRTR, newer kernels), so QMI clients fail with EACCES
++# and, for example, the camera provider aborts on an uncaught qmi_error.
++define(`msm_ipc_socket', `
++allow $1 self:socket create_socket_perms;
++allowxperm $1 self:socket ioctl msm_sock_ipc_ioctls;
++')
++
++msm_ipc_socket(hal_camera_default)
++msm_ipc_socket(hal_lgdata_default)
++msm_ipc_socket(vendor_adpl)
++msm_ipc_socket(vendor_cnd)
++msm_ipc_socket(vendor_hal_gnss_qti)
++msm_ipc_socket(vendor_hal_imsrtp)
++msm_ipc_socket(vendor_hal_rcsservice)
++msm_ipc_socket(vendor_ims)
++msm_ipc_socket(vendor_location)
++msm_ipc_socket(vendor_qti)
++msm_ipc_socket(vendor_ssgqmigd)
++msm_ipc_socket(vendor_time_daemon)
+-- 
+2.47.3
+

@@ -1,0 +1,37 @@
+From ac0ed6df1d0a3fb0c562324a9efb6908802f0922 Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Thu, 10 Dec 2026 00:54:29 +0900
+Subject: [PATCH 3/3] netd: don't fail the oneshot self test without BPF
+
+netd1shot runs 'netd oneshot' with reboot_on_failure, and on kernels
+without bpf() libnetd_updatable_init returns -ENOSYS (exit status 218),
+which rebooted the device during post-fs-data. Log the error and exit 0,
+like the full netd already does.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: If1499fb6d34017881f1ad3072f65c4b28ae93ed9
+(cherry picked from commit eb26b72923286711de4357cb186a9839191f024f)
+---
+ server/main.cpp | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/server/main.cpp b/server/main.cpp
+index e84899e4..9ebedfcb 100644
+--- a/server/main.cpp
++++ b/server/main.cpp
+@@ -123,7 +123,11 @@ bool initDnsResolver() {
+ int main(const int argc, const char* argv[]) {
+     if ((argc == 2) && !strcmp(argv[1], "oneshot")) {
+         setenv("NETD_ONESHOT", "1", 1);
+-        return libnetd_updatable_init("/sys/fs/cgroup");
++        // Kernels without eBPF can't set up the BPF maps; netd1shot has reboot_on_failure,
++        // so log the error instead of failing the boot (the full netd does the same).
++        int ret = libnetd_updatable_init("/sys/fs/cgroup");
++        if (ret) ALOGE("libnetd_updatable_init (oneshot) failed: %d", ret);
++        return 0;
+     }
+ 
+     Stopwatch s;
+-- 
+2.47.3
+

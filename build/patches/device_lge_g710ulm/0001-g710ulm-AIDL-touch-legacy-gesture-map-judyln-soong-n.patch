@@ -1,0 +1,71 @@
+From 771de1632650fc2d43da38b8a978b33889716b8a Mon Sep 17 00:00:00 2001
+From: g7los24-build <g7los24@localhost.invalid>
+Date: Sun, 20 Dec 2026 23:28:01 +0000
+Subject: [PATCH] g710ulm: AIDL touch legacy gesture map (judyln), soong
+ namespace, uncompressed APEXes
+
+Change-Id: I0767f199ab834a03e83a3e4a02265b93ba7e49c1
+---
+ lineage_g710ulm.mk | 11 +++++++++++
+ touch/lge_touch.h  | 20 ++++++++++++++++++++
+ 2 files changed, 31 insertions(+)
+ create mode 100644 touch/lge_touch.h
+
+diff --git a/lineage_g710ulm.mk b/lineage_g710ulm.mk
+index a90eb59..19a4544 100644
+--- a/lineage_g710ulm.mk
++++ b/lineage_g710ulm.mk
+@@ -14,6 +14,9 @@
+ # limitations under the License.
+ #
+ 
++PRODUCT_SOONG_NAMESPACES += \
++	$(LOCAL_PATH)
++
+ # common judyln
+ $(call inherit-product, device/lge/judyln-common/judyln-common.mk)
+ 
+@@ -29,6 +32,14 @@ PRODUCT_RELEASE_NAME := G7 ThinQ
+ 
+ PRODUCT_GMS_CLIENTID_BASE := android-om-lg
+ 
++# Touch: the lgsic sw494xx driver exposes only swipe_enable (no swipe_available),
++# so build the LGE AIDL touch HAL with its legacy interface + this tree's gesture map.
++$(call soong_config_set,LGE_TOUCH,LEGACY_TOUCHSCREEN_INTERFACE_HEADERS,device/lge/g710ulm/touch)
++
++# Kernel 4.9 cannot do O_DIRECT loop mounts over FBE (inline-crypto ICE), which is
++# what apexd needs for compressed APEXes — ship them uncompressed instead.
++PRODUCT_COMPRESSED_APEX := false
++
+ TARGET_VENDOR_PRODUCT_NAME := judyln_lao_com
+ TARGET_VENDOR_DEVICE_NAME := judyln
+ 
+diff --git a/touch/lge_touch.h b/touch/lge_touch.h
+new file mode 100644
+index 0000000..aa69164
+--- /dev/null
++++ b/touch/lge_touch.h
+@@ -0,0 +1,20 @@
++/*
++ * SPDX-License-Identifier: Apache-2.0
++ * Copyright (C) 2026 sonseh / g710ulm port
++ */
++
++#pragma once
++
++#include <map>
++
++// The G7 (judyln) lgsic sw494xx touch driver has no swipe_available node, so
++// hardware/lge's AIDL touch HAL uses its legacy interface with this map:
++// gesture id -> {swipe id written to swipe_enable, key code the driver
++// reports, name}. Same mapping as the LineageOS 22.2 HIDL service
++// (kGestureInfoMap_judyln in TouchscreenGesture.cpp).
++static const std::map<int32_t, GestureInfo> device_kGestureInfoMap = {
++        {0, {0, 249, "Swipe Left"}},
++        {1, {1, 250, "Swipe Right"}},
++        {2, {2, 248, "Swipe Up"}},
++        {3, {3, 247, "Swipe Down"}},
++};
+-- 
+2.47.3
+

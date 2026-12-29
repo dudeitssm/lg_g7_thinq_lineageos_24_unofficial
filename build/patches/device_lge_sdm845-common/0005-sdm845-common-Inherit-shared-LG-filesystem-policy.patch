@@ -1,0 +1,273 @@
+From eb3a54c95f23dda654d241644cf23ee4bbb2d7f7 Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Sun, 6 Dec 2026 14:09:39 +0900
+Subject: [PATCH 05/26] sdm845-common: Inherit shared LG filesystem policy
+
+hardware/lge's 24.0 policy now declares the LG block device, OP,
+persist, power, SNS, fingerprint device and veneer types and their
+labels, so the local copies are duplicate declarations. Remove them and
+the fsck, kernel and vdc rules the shared policy carries, and trim
+init, tee, ueventd and vold to the device-specific rules.
+
+Keep the SDM845 boot CDSP, LDAF, /oem/OP, fastboot and local sysfs
+labels.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: I5d4a8482f70c0896409a5d2cbadb3b9b0685eb0e
+---
+ sepolicy/vendor/device.te      |  8 --------
+ sepolicy/vendor/file.te        | 24 ------------------------
+ sepolicy/vendor/file_contexts  | 32 --------------------------------
+ sepolicy/vendor/fsck.te        | 10 ----------
+ sepolicy/vendor/genfs_contexts | 13 -------------
+ sepolicy/vendor/init.te        | 13 +------------
+ sepolicy/vendor/kernel.te      |  2 --
+ sepolicy/vendor/tee.te         | 15 ++++-----------
+ sepolicy/vendor/ueventd.te     |  8 --------
+ sepolicy/vendor/vdc.te         |  1 -
+ sepolicy/vendor/vold.te        |  3 +--
+ 11 files changed, 6 insertions(+), 123 deletions(-)
+ delete mode 100644 sepolicy/vendor/fsck.te
+ delete mode 100644 sepolicy/vendor/kernel.te
+ delete mode 100644 sepolicy/vendor/vdc.te
+
+diff --git a/sepolicy/vendor/device.te b/sepolicy/vendor/device.te
+index 8c92bf5..b3999e7 100644
+--- a/sepolicy/vendor/device.te
++++ b/sepolicy/vendor/device.te
+@@ -1,10 +1,2 @@
+-type fingerprintd_device, dev_type;
+-
+-type encrypt_block_device, dev_type;
+-type persdata_block_device, dev_type;
+-type power_block_device, dev_type;
+-type sec_block_device, dev_type;
+-type sns_block_device, dev_type;
+-
+ # Fastbootd
+ type vbmeta_block_device, dev_type;
+diff --git a/sepolicy/vendor/file.te b/sepolicy/vendor/file.te
+index e70d364..37b8975 100644
+--- a/sepolicy/vendor/file.te
++++ b/sepolicy/vendor/file.te
+@@ -1,30 +1,6 @@
+-# OP
+-type op_file, file_type;
+-type op_audio_file, file_type;
+-
+-# LG
+-type abt_pers_data_file, file_type;
+-
+-# Persist
+-type qseesfs_data_file, file_type;
+-type persist_lg_camera_file, file_type;
+-type persist_lg_data_file, file_type;
+-type persist_lg_fingerprint_file, file_type;
+-type persist_lg_wlan_file, file_type;
+-type widevine_data_file, file_type;
+-type firmware_data_file, file_type;
+-
+-# Power
+-type power_file, file_type;
+-
+ # Proc
+ type proc_devices, proc_type, fs_type;
+ 
+-# SNS
+-type sns_file, file_type;
+-
+ # Sysfs
+-type sysfs_veneer, sysfs_type, fs_type;
+-type sysfs_qnovo, sysfs_type, fs_type;
+ type sysfs_boot_cdsp, sysfs_type, fs_type;
+ type sysfs_ldaf, sysfs_type, fs_type;
+diff --git a/sepolicy/vendor/file_contexts b/sepolicy/vendor/file_contexts
+index 4331bcd..276fd1e 100644
+--- a/sepolicy/vendor/file_contexts
++++ b/sepolicy/vendor/file_contexts
+@@ -1,18 +1,8 @@
+ # Block devices
+-/dev/block/platform/soc/1d84000\.ufshc/by-name/encrypt                   u:object_r:encrypt_block_device:s0
+-/dev/block/platform/soc/1d84000\.ufshc/by-name/persdata                  u:object_r:metadata_block_device:s0
+-/dev/block/platform/soc/1d84000\.ufshc/by-name/power                     u:object_r:power_block_device:s0
+-/dev/block/platform/soc/1d84000\.ufshc/by-name/secdata                   u:object_r:sec_block_device:s0
+-/dev/block/platform/soc/1d84000\.ufshc/by-name/sns                       u:object_r:sns_block_device:s0
+ /dev/block/platform/soc/1d84000\.ufshc/by-name/dtbo                      u:object_r:dtbo_block_device:s0
+ /dev/block/platform/soc/1d84000\.ufshc/by-name/vbmeta                    u:object_r:vbmeta_block_device:s0
+ /dev/block/platform/soc/1d84000\.ufshc/by-name/vendor                    u:object_r:system_block_device:s0
+ 
+-# Devices
+-/dev/esfp0                u:object_r:fingerprintd_device:s0
+-/dev/goodix_fp            u:object_r:fingerprintd_device:s0
+-/dev/pn547                u:object_r:nfc_device:s0
+-
+ # Init
+ /(vendor|system/vendor)/bin/init\.lge\.usb\.default\.sh                                                 u:object_r:qti_init_shell_exec:s0
+ /(vendor|system/vendor)/bin/init\.lge\.usb\.lao\.sh                                                     u:object_r:qti_init_shell_exec:s0
+@@ -21,39 +11,17 @@
+ /(vendor|system/vendor)/bin/init\.qti\.chg_policy\.sh                                                   u:object_r:qti_init_shell_exec:s0
+ 
+ # HALs
+-/(vendor|system/vendor)/bin/hw/android\.hardware\.biometrics\.fingerprint@2\.1-service\.lge_sdm845      u:object_r:hal_fingerprint_default_exec:s0
+-/(vendor|system/vendor)/bin/hw/vendor\.lge\.hardware\.lgdata@1\.1-service                               u:object_r:hal_lgdata_default_exec:s0
+ /(vendor|system/vendor)/bin/ppd                                                                         u:object_r:hal_display_color_default_exec:s0
+-/(vendor|system/vendor)/bin/qni                                                                         u:object_r:qni_exec:s0
+ /(vendor|system/vendor)/bin/qrtr-lookup                                                                 u:object_r:qrtr_exec:s0
+ 
+-# LG
+-/mnt/vendor/absolute(/.*)?                              u:object_r:abt_pers_data_file:s0
+-
+ # OP files
+ /oem/OP(/.*)?                                           u:object_r:op_file:s0
+ /oem/OP/audio(/.*)?                                     u:object_r:op_audio_file:s0
+ 
+ # Persist files
+ /mnt/vendor/persist(/.*)?                               u:object_r:persist_file:s0
+-/mnt/vendor/persist-lg(/.*)?                            u:object_r:persist_lg_data_file:s0
+-/mnt/vendor/persist-lg/camera(/.*)?                     u:object_r:persist_lg_camera_file:s0
+-/mnt/vendor/persist-lg/data(/.*)?                       u:object_r:qseesfs_data_file:s0
+-/mnt/vendor/persist-lg/egis(/.*)?                       u:object_r:persist_lg_fingerprint_file:s0
+-/mnt/vendor/persist-lg/firmware(/.*)?                   u:object_r:firmware_data_file:s0
+-/mnt/vendor/persist-lg/goodix(/.*)?                     u:object_r:persist_lg_fingerprint_file:s0
+-/mnt/vendor/persist-lg/widevine(/.*)?                   u:object_r:widevine_data_file:s0
+-/mnt/vendor/persist-lg/wifi(/.*)?                       u:object_r:persist_lg_wlan_file:s0
+-/mnt/vendor/persist-lg/wifi/qcom(/.*)?                  u:object_r:persist_lg_wlan_file:s0
+-
+-# Power
+-/mnt/vendor/power(/.*)?                                 u:object_r:power_file:s0
+-
+-# SNS
+-/mnt/vendor/sns(/.*)?                                   u:object_r:sns_file:s0
+ 
+ # Sys files
+-/sys/class/qnovo(/.*)?                                                                      u:object_r:sysfs_qnovo:s0
+ /sys/kernel/boot_cdsp/boot                                                                  u:object_r:sysfs_boot_cdsp:s0
+ /sys/devices(/platform)?/soc/[a-f0-9]+.qcom,cam-req-mgr/video4linux/video[0-33]/name(/.*)?  u:object_r:sysfs_graphics:s0
+ /sys/devices/virtual/input/input[0-9]+/ldaf_thread_pause          u:object_r:sysfs_ldaf:s0
+diff --git a/sepolicy/vendor/fsck.te b/sepolicy/vendor/fsck.te
+deleted file mode 100644
+index 5ad31fc..0000000
+--- a/sepolicy/vendor/fsck.te
++++ /dev/null
+@@ -1,10 +0,0 @@
+-allow fsck { persdata_block_device 
+-             power_block_device 
+-             sns_block_device }:file rw_file_perms;
+-
+-
+-allow fsck { persdata_block_device 
+-             power_block_device 
+-             sns_block_device }:blk_file rw_file_perms;
+-
+-allow fsck self:capability kill;
+diff --git a/sepolicy/vendor/genfs_contexts b/sepolicy/vendor/genfs_contexts
+index 6dcb0bd..4a0df3b 100644
+--- a/sepolicy/vendor/genfs_contexts
++++ b/sepolicy/vendor/genfs_contexts
+@@ -17,22 +17,9 @@ genfscon sysfs /class/backlight/panel0-backlight/brightness
+ genfscon sysfs /class/backlight/panel0-backlight-ex/brightness                  u:object_r:sysfs_graphics:s0
+ genfscon sysfs /class/backlight/panel0-backlight/max_brightness                 u:object_r:sysfs_graphics:s0
+ genfscon sysfs /class/backlight/panel0-backlight-ex/max_brightness              u:object_r:sysfs_graphics:s0
+-genfscon sysfs /class/lg_rgb_led/use_patterns/onoff_patterns                    u:object_r:sysfs_leds:s0
+-genfscon sysfs /class/lg_rgb_led/use_patterns/blink_patterns                    u:object_r:sysfs_leds:s0
+-genfscon sysfs /devices/virtual/lg_rgb_led/use_patterns/onoff_patterns          u:object_r:sysfs_leds:s0
+-genfscon sysfs /devices/virtual/lg_rgb_led/use_patterns/blink_patterns          u:object_r:sysfs_leds:s0
+-
+-# Livedisplay
+-genfscon sysfs /devices/virtual/panel/img_tune/screen_mode              u:object_r:sysfs_livedisplay_tuneable:s0
+-genfscon sysfs /devices/virtual/panel/img_tune/screen_tune              u:object_r:sysfs_livedisplay_tuneable:s0
+-genfscon sysfs /devices/virtual/panel/img_tune/rgb_tune                 u:object_r:sysfs_livedisplay_tuneable:s0
+-genfscon sysfs /devices/virtual/panel/img_tune/hdr_mode                 u:object_r:sysfs_livedisplay_tuneable:s0
+ 
+ # Power
+ genfscon sysfs /devices/platform/lge-unified-nodes                     u:object_r:sysfs_battery_supply:s0
+ 
+ # Sensors
+ genfscon sysfs /devices/platform/soc/5c00000.qcom,ssc/subsys5/state    u:object_r:sysfs_sensors:s0
+-
+-# Veneer
+-genfscon sysfs /devices/platform/vendor/vendor:lge-veneer-psy/power_supply/veneer          u:object_r:sysfs_veneer:s0
+diff --git a/sepolicy/vendor/init.te b/sepolicy/vendor/init.te
+index 2411f14..9fae058 100644
+--- a/sepolicy/vendor/init.te
++++ b/sepolicy/vendor/init.te
+@@ -1,12 +1 @@
+-allow init { persdata_block_device 
+-             power_file 
+-             sns_file }:filesystem { mount relabelfrom relabelto };
+-
+-
+-allow init { persdata_block_device 
+-             power_file 
+-             sns_file }:dir mounton;
+-
+-allow init firmware_file:filesystem getattr;
+-
+-allow init encrypt_block_device:blk_file write;
++allow init { power_file sns_file }:filesystem { mount relabelfrom relabelto };
+diff --git a/sepolicy/vendor/kernel.te b/sepolicy/vendor/kernel.te
+deleted file mode 100644
+index 7e67a0f..0000000
+--- a/sepolicy/vendor/kernel.te
++++ /dev/null
+@@ -1,2 +0,0 @@
+-allow kernel block_device:blk_file rw_file_perms;
+-allow kernel block_device:dir search;
+diff --git a/sepolicy/vendor/tee.te b/sepolicy/vendor/tee.te
+index 4c4e7c7..b902e85 100644
+--- a/sepolicy/vendor/tee.te
++++ b/sepolicy/vendor/tee.te
+@@ -1,12 +1,5 @@
+-allow tee persist_lg_fingerprint_file:dir rw_dir_perms;
+-allow tee persist_lg_fingerprint_file:file { create_file_perms unlink };
+-
+-allow tee persist_lg_data_file:dir rw_dir_perms;
+-allow tee persist_lg_data_file:file { rw_file_perms create unlink };
+-
+-allow tee persist_lg_data_file:dir r_dir_perms;
+-
+-r_dir_file(tee, qseesfs_data_file);
+-allow tee qseesfs_data_file:file rw_file_perms;
+-
++allow tee persist_lg_fingerprint_file:dir w_dir_perms;
++allow tee persist_lg_fingerprint_file:file create_file_perms;
++allow tee persist_lg_data_file:dir w_dir_perms;
++allow tee persist_lg_data_file:file { create unlink };
+ allow tee persist_file:dir search;
+diff --git a/sepolicy/vendor/ueventd.te b/sepolicy/vendor/ueventd.te
+index ac22580..d66bc26 100644
+--- a/sepolicy/vendor/ueventd.te
++++ b/sepolicy/vendor/ueventd.te
+@@ -1,10 +1,2 @@
+-allow ueventd persist_lg_data_file:dir search;
+-
+-allow ueventd persist_lg_wlan_file:dir r_dir_perms;
+-allow ueventd persist_lg_wlan_file:file r_file_perms;
+-
+-allow ueventd metadata_file:dir search;
+-
+ allow ueventd ueventd:capability sys_nice;
+-
+ allow ueventd persist_lg_data_file:file r_file_perms;
+diff --git a/sepolicy/vendor/vdc.te b/sepolicy/vendor/vdc.te
+deleted file mode 100644
+index ec5fb3d..0000000
+--- a/sepolicy/vendor/vdc.te
++++ /dev/null
+@@ -1 +0,0 @@
+-allow vdc self:capability kill;
+diff --git a/sepolicy/vendor/vold.te b/sepolicy/vendor/vold.te
+index ffe60db..b05444a 100644
+--- a/sepolicy/vendor/vold.te
++++ b/sepolicy/vendor/vold.te
+@@ -1,6 +1,5 @@
+ # Encryption
+-allow vold encrypt_block_device:blk_file rw_file_perms;
+-allow vold { abt_pers_data_file persist_lg_data_file sns_file persist_file power_file }:dir r_dir_perms;
++allow vold persist_file:dir r_dir_perms;
+ 
+ # Allow vold to write to sysfs_mmc_host
+ allow vold sysfs_mmc_host:file write;
+-- 
+2.47.3
+

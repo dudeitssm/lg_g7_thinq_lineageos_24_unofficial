@@ -1,0 +1,49 @@
+From c853104c9c1e7823a0423ee2b7ce84bd6cc7e36d Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Thu, 10 Dec 2026 00:54:28 +0900
+Subject: [PATCH 14/14] ClatCoordinator: skip the BPF CLAT checks without eBPF
+
+verifyClatPerms() aborts system_server when the clatd BPF programs and
+maps are not pinned, which is always the case when the device declares
+no eBPF support (ro.kernel.ebpf.supported=false) and netbpfload skips
+BPF setup. Skip only those checks in that case; the clatd directory and
+binary checks still run.
+
+Based on 'Connectivity: Skip CLAT perm check on pre-5.10 kernels' by
+Aryan Sinha, limited to devices without eBPF so that devices with
+working BPF keep the full check.
+
+Local only: needed by the judyp (kernel 4.9) LineageOS 24.0 port.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: I68725f0775a56709a48a8efdbd5fb7028d0f9142
+---
+ .../jni/com_android_server_connectivity_ClatCoordinator.cpp  | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/service/jni/com_android_server_connectivity_ClatCoordinator.cpp b/service/jni/com_android_server_connectivity_ClatCoordinator.cpp
+index 70991ebad3..62c88ce5e3 100644
+--- a/service/jni/com_android_server_connectivity_ClatCoordinator.cpp
++++ b/service/jni/com_android_server_connectivity_ClatCoordinator.cpp
+@@ -33,6 +33,7 @@
+ #include <string>
+ #include <unistd.h>
+ 
++#include <android-base/properties.h>
+ #include <android-modules-utils/sdk_level.h>
+ #include <bpf/BpfMap.h>
+ #include <bpf/BpfUtils.h>
+@@ -113,6 +114,10 @@ static void verifyClatPerms() {
+     // Clat BPF was only mainlined during T.
+     if (!modules::sdklevel::IsAtLeastT()) return;
+ 
++    // Without eBPF support (ro.kernel.ebpf.supported=false) netbpfload pins no programs or maps, so there
++    // is no BPF CLAT to verify, and the checks below would abort system_server.
++    if (!android::base::GetBoolProperty("ro.kernel.ebpf.supported", true)) return;
++
+     V("/sys/fs/bpf", S_IFDIR|S_ISVTX|0777, ROOT, ROOT, "fs_bpf", DIR);
+ 
+     V("/sys/fs/bpf/net_shared", S_IFDIR|01777, ROOT, ROOT, "fs_bpf_net_shared", DIR);
+-- 
+2.47.3
+

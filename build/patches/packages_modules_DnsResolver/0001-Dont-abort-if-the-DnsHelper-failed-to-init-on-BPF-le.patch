@@ -1,0 +1,46 @@
+From 023e0d7e529350826a0f5ea114d5f25ce29e2558 Mon Sep 17 00:00:00 2001
+From: Pierre-Hugues Husson <phh@phh.me>
+Date: Tue, 7 May 2024 22:44:25 +0000
+Subject: [PATCH] Dont abort if the DnsHelper failed to init on BPF-less kernel
+
+(cherry picked from commit 45d71e9904ccb133c8f7adca65fdb65e303e475b)
+Change-Id: I2feaef438d77ae5fe9973b97f2c21c86602ef2fe
+(cherry picked from commit 59524bd0926d677724fc71c9555fdc6ac6c7e8d6)
+---
+ DnsProxyListener.cpp | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/DnsProxyListener.cpp b/DnsProxyListener.cpp
+index f55d2c5d..aa52dabd 100644
+--- a/DnsProxyListener.cpp
++++ b/DnsProxyListener.cpp
+@@ -685,9 +685,12 @@ std::string makeThreadName(unsigned netId, uint32_t uid) {
+ extern "C" int ADnsHelper_init();
+ extern "C" int ADnsHelper_isUidNetworkingBlocked(uid_t, bool);
+ 
++// False when the BPF maps behind the DNS helper couldn't be opened (kernels without eBPF).
++bool sDnsHelperReady = false;
++
+ bool isUidNetworkingBlocked(uid_t uid, unsigned netId) {
+     static const bool hasBPF = isAtLeastT();  // Related BPF maps were only mainlined from T.
+-    if (!hasBPF) return false;
++    if (!hasBPF || !sDnsHelperReady) return false;
+ 
+     // The enforceDnsUid is an OEM feature that sets DNS packet with AID_DNS instead of the
+     // application's UID. Its DNS packets are not subject to certain network restriction features.
+@@ -717,7 +720,11 @@ DnsProxyListener::DnsProxyListener() : FrameworkListener(SOCKET_NAME) {
+     mGetDnsNetIdCommand = std::make_unique<GetDnsNetIdCommand>();
+     registerCmd(mGetDnsNetIdCommand.get());
+ 
+-    if (ADnsHelper_init()) abort();
++    if (int ret = ADnsHelper_init(); ret != 0) {
++        LOG(ERROR) << __func__ << ": ADnsHelper_init failed " << strerror(-ret);
++    } else {
++        sDnsHelperReady = true;
++    }
+ }
+ 
+ void DnsProxyListener::Handler::spawn() {
+-- 
+2.47.3
+

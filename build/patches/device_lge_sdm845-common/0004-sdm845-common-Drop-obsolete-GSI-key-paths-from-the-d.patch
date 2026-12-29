@@ -1,0 +1,32 @@
+From 9bd452c27d1218ed5e3beb068b3148698c9cd6c6 Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Sun, 6 Dec 2026 14:09:39 +0900
+Subject: [PATCH 04/26] sdm845-common: Drop obsolete GSI key paths from the
+ dynamic fstab
+
+The Q, R and S GSI public keys are no longer shipped, so avb_keys points
+at files that do not exist. Keep first-stage AVB verification and drop
+the key list, as sm8150-common does on 24.0. fstab.judy is unchanged.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: I00b438aecea0e3d0126554feadce2142420e698f
+---
+ rootdir/etc/fstab.dynamic | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/rootdir/etc/fstab.dynamic b/rootdir/etc/fstab.dynamic
+index a10e150..2bb796c 100644
+--- a/rootdir/etc/fstab.dynamic
++++ b/rootdir/etc/fstab.dynamic
+@@ -3,7 +3,7 @@
+ # You have to check whether device supports A/B update or not.
+ 
+ #<src>                                                  <mnt_point>            <type>  <mnt_flags and options>                                                                      <fs_mgr_flags>
+-system                                                  /system                ext4    ro,barrier=1,discard                                                                         wait,slotselect,avb=vbmeta,logical,first_stage_mount,avb_keys=/avb/q-gsi.avbpubkey:/avb/r-gsi.avbpubkey:/avb/s-gsi.avbpubkey
++system                                                  /system                ext4    ro,barrier=1,discard                                                                         wait,slotselect,avb=vbmeta,logical,first_stage_mount
+ product                                                 /product               ext4    ro,barrier=1,discard                                                                         wait,slotselect,logical,avb,first_stage_mount
+ vendor                                                  /vendor                ext4    ro,barrier=1,discard                                                                         wait,slotselect,logical,avb,first_stage_mount
+ /dev/block/by-name/metadata                             /metadata              ext4    noatime,nosuid,nodev,discard                                                                 wait,formattable,first_stage_mount
+-- 
+2.47.3
+

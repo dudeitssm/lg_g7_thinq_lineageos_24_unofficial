@@ -1,0 +1,64 @@
+From d43fcf86f8eaea1be63788f3b20f7fe2f28ed04c Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Fri, 11 Dec 2026 20:34:37 +0900
+Subject: [PATCH 18/26] sdm845-common: sepolicy: Address remaining boot denials
+
+From a 24.0 boot log:
+- thermal-engine arms wake alarms (capability2 wake_alarm)
+- the sensors daemon looks up its calibration under /mnt/vendor/persist
+- vendor_init sets persist.vendor.cne.feature
+- the health HAL reads the SoC name property
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: I557005c1820b9c3b447cdf93e89a2f7d760110ea
+---
+ sepolicy/vendor/hal_health_default.te | 4 ++++
+ sepolicy/vendor/sensors.te            | 2 ++
+ sepolicy/vendor/thermal-engine.te     | 2 ++
+ sepolicy/vendor/vendor_init.te        | 2 ++
+ 4 files changed, 10 insertions(+)
+ create mode 100644 sepolicy/vendor/hal_health_default.te
+
+diff --git a/sepolicy/vendor/hal_health_default.te b/sepolicy/vendor/hal_health_default.te
+new file mode 100644
+index 0000000..795795a
+--- /dev/null
++++ b/sepolicy/vendor/hal_health_default.te
+@@ -0,0 +1,4 @@
++# SPDX-License-Identifier: Apache-2.0
++# Copyright (C) 2026 sonseh
++
++get_prop(hal_health_default, vendor_soc_name_prop)
+diff --git a/sepolicy/vendor/sensors.te b/sepolicy/vendor/sensors.te
+index ac98dea..d3656f3 100644
+--- a/sepolicy/vendor/sensors.te
++++ b/sepolicy/vendor/sensors.te
+@@ -2,3 +2,5 @@ allow vendor_sensors vendor_persist_file:dir search;
+ 
+ allow vendor_sensors sns_file:dir rw_dir_perms;
+ allow vendor_sensors sns_file:file create_file_perms;
++
++allow vendor_sensors_qti vendor_persist_file:dir search;
+diff --git a/sepolicy/vendor/thermal-engine.te b/sepolicy/vendor/thermal-engine.te
+index 4f55d0f..a96b1b6 100644
+--- a/sepolicy/vendor/thermal-engine.te
++++ b/sepolicy/vendor/thermal-engine.te
+@@ -11,3 +11,5 @@ set_prop(vendor_thermal-engine, thermal-engine_prop);
+ # Allow thermal engine to read sysfs nodes
+ dontaudit vendor_thermal-engine sysfs_usb_supply:dir search;
+ dontaudit vendor_thermal-engine sysfs:file read;
++
++allow vendor_thermal-engine self:capability2 wake_alarm;
+diff --git a/sepolicy/vendor/vendor_init.te b/sepolicy/vendor/vendor_init.te
+index 54d3fd1..1fdeca8 100644
+--- a/sepolicy/vendor/vendor_init.te
++++ b/sepolicy/vendor/vendor_init.te
+@@ -12,3 +12,5 @@ set_prop(vendor_init, vendor_camera_prop)
+ set_prop(vendor_init, vendor_ssr_prop)
+ set_prop(vendor_init, vendor_ims_prop)
+ set_prop(vendor_init, media_settings_prop)
++
++set_prop(vendor_init, vendor_cnd_prop)
+-- 
+2.47.3
+

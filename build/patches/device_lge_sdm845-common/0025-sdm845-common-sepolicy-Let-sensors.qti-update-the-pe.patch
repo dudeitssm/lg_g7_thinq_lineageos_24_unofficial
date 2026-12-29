@@ -1,0 +1,33 @@
+From 72d6ea49960a44e9b6b2b37247b2facab0538769 Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Sat, 12 Dec 2026 20:51:24 +0900
+Subject: [PATCH 25/26] sdm845-common: sepolicy: Let sensors.qti update the
+ persist sensors files
+
+On 24.0 sensors.qti runs in its own vendor_sensors_qti domain, which the
+common policy only lets write its data under /data/vendor/sensors. LG's
+sensor stack keeps its registry files and the sns_diag_flush fifo in
+/mnt/vendor/persist/sensors, so read access alone still left write
+denials on the directory, a registry file and the fifo. Grant the same
+create permissions the common policy gives this domain for its data dir.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: Ib1e98052bc9f2347f2695b31a6f5c267a030dda9
+---
+ sepolicy/vendor/sensors.te | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/sepolicy/vendor/sensors.te b/sepolicy/vendor/sensors.te
+index 492dd57..2c0e9ca 100644
+--- a/sepolicy/vendor/sensors.te
++++ b/sepolicy/vendor/sensors.te
+@@ -4,4 +4,5 @@ allow vendor_sensors sns_file:dir rw_dir_perms;
+ allow vendor_sensors sns_file:file create_file_perms;
+ 
+ allow vendor_sensors_qti vendor_persist_file:dir search;
+-r_dir_file(vendor_sensors_qti, vendor_persist_sensors_file)
++allow vendor_sensors_qti vendor_persist_sensors_file:dir create_dir_perms;
++allow vendor_sensors_qti vendor_persist_sensors_file:{ file fifo_file } create_file_perms;
+-- 
+2.47.3
+

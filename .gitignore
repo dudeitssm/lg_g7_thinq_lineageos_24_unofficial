@@ -1,0 +1,16 @@
+# build artifacts & local state — the source tree lives INSIDE the repo at ./source.
+# All persistent state stays in the repo (AGENTS.md, "Build state & persistence").
+/source/
+/out/
+*.log
+ccache/
+logs/
+
+# working scratch. Never commit anything from here.
+/scratch/
+
+# release staging area — binaries + checksums never go into git (uploaded to the GitHub Release instead)
+/release/
+
+# python bytecode caches
+__pycache__/

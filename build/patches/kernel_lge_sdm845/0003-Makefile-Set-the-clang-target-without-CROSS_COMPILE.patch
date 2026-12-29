@@ -1,0 +1,49 @@
+From 4f67ae8689db1053018994614eeaaff31a883a3b Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Sun, 6 Dec 2026 14:53:49 +0900
+Subject: [PATCH 03/16] Makefile: Set the clang target without CROSS_COMPILE
+
+LineageOS 24.0 builds kernels with LLVM=1 and passes only
+CLANG_TRIPLE=aarch64-linux-gnu-, no CROSS_COMPILE. This Makefile only
+adds --target when CROSS_COMPILE is set, so clang compiled the kernel
+for the x86_64 host and asm-offsets failed on AArch64 inline asm
+constraints ("register 'sp' unsuitable for global register variables").
+
+When CROSS_COMPILE is empty, take the target from CLANG_TRIPLE, or infer
+it from ARCH as upstream "Makefile: infer --target from ARCH for
+CC=clang" does. Builds that set CROSS_COMPILE are unchanged.
+
+Local change for the LineageOS 24.0 port (not upstream).
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: I383627a9e66b71f7aa07b3f9ae1f6d6f7e711fb0
+---
+ Makefile | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/Makefile b/Makefile
+index a21f236e8..580fb5209 100644
+--- a/Makefile
++++ b/Makefile
+@@ -536,6 +536,18 @@ endif
+ GCC_TOOLCHAIN_DIR := $(dir $(shell which $(CROSS_COMPILE)elfedit))
+ CLANG_FLAGS	+= --prefix=$(GCC_TOOLCHAIN_DIR)$(notdir $(CROSS_COMPILE))
+ GCC_TOOLCHAIN	:= $(realpath $(GCC_TOOLCHAIN_DIR)/..)
++else
++# LLVM=1 builds may pass no CROSS_COMPILE. Take the target from CLANG_TRIPLE,
++# or infer it from ARCH like upstream "Makefile: infer --target from ARCH for
++# CC=clang"; without it clang builds for the host.
++CLANG_TARGET_FLAGS_arm		:= arm-linux-gnueabi
++CLANG_TARGET_FLAGS_arm64	:= aarch64-linux-gnu
++CLANG_TARGET_FLAGS_x86		:= x86_64-linux-gnu
++CLANG_TRIPLE	?= $(CLANG_TARGET_FLAGS_$(SRCARCH))
++ifeq ($(CLANG_TRIPLE),)
++$(error Specify CROSS_COMPILE or CLANG_TRIPLE to build with clang)
++endif
++CLANG_FLAGS	+= --target=$(notdir $(CLANG_TRIPLE:%-=%))
+ endif
+ ifneq ($(GCC_TOOLCHAIN),)
+ CLANG_FLAGS	+= --gcc-toolchain=$(GCC_TOOLCHAIN)
+-- 
+2.34.1
+

@@ -1,0 +1,70 @@
+From 4fe4792234646a67f7de7720a1ec9cde2cbba9c9 Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Fri, 11 Dec 2026 20:34:37 +0900
+Subject: [PATCH 16/26] sdm845-common: Keep declaring IGnss 1.1/default
+
+The ODM override from the FCM 7 move dropped 1.1/default. Since then
+hwservicemanager refuses android.hardware.gnss@2.1::IGnss/default
+("its superclass android.hardware.gnss@1.1::IGnss is not" declared),
+the GNSS HAL exits, and system_server blocks in
+GnssNative.initializeHal() until the watchdog kills it, about 30 s
+after every boot completes.
+
+Declare 1.1/default again next to Qualcomm's private 1.0/gnss_vendor
+instance and accept it in the device framework matrix.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: I5b4e3916289bf07a2d2a33e67662c1c51233cb37
+---
+ framework_compatibility_matrix.xml |  6 ++++--
+ manifest_odm.xml                   | 12 +++++-------
+ 2 files changed, 9 insertions(+), 9 deletions(-)
+
+diff --git a/framework_compatibility_matrix.xml b/framework_compatibility_matrix.xml
+index f5f4f4e..0ac1d92 100644
+--- a/framework_compatibility_matrix.xml
++++ b/framework_compatibility_matrix.xml
+@@ -1,11 +1,13 @@
+ <compatibility-matrix version="2.0" type="framework">
+     <!-- The Qualcomm location extension publishes this private instance alongside
+-         the framework-facing IGnss 2.1/default service. -->
++         the framework-facing IGnss 2.1/default service, which also has to
++         declare 1.1/default, the interface it inherits from. -->
+     <hal format="hidl" optional="true">
+         <name>android.hardware.gnss</name>
+-        <version>1.0</version>
++        <version>1.0-1</version>
+         <interface>
+             <name>IGnss</name>
++            <instance>default</instance>
+             <instance>gnss_vendor</instance>
+         </interface>
+     </hal>
+diff --git a/manifest_odm.xml b/manifest_odm.xml
+index fdf693e..60b499a 100644
+--- a/manifest_odm.xml
++++ b/manifest_odm.xml
+@@ -4,15 +4,13 @@
+ -->
+ <manifest version="2.0" type="device">
+     <!-- The stock fragments declare both 1.1/default and 2.1/default.
+-         Replace only major version 1, retaining Qualcomm's private instance.
+-         The framework uses the stock 2.1/default declaration at FCM 7. -->
++         Replace only major version 1, retaining Qualcomm's private instance
++         and 1.1/default: hwservicemanager refuses to register 2.1/default
++         unless every interface it inherits from is declared too. -->
+     <hal format="hidl" override="true">
+         <name>android.hardware.gnss</name>
+         <transport>hwbinder</transport>
+-        <version>1.0</version>
+-        <interface>
+-            <name>IGnss</name>
+-            <instance>gnss_vendor</instance>
+-        </interface>
++        <fqname>@1.1::IGnss/default</fqname>
++        <fqname>@1.0::IGnss/gnss_vendor</fqname>
+     </hal>
+ </manifest>
+-- 
+2.47.3
+

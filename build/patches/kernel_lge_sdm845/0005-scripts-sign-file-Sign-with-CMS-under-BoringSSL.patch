@@ -1,0 +1,87 @@
+From 40976d5569f77e9d8a769b3ee8052f3a84a19076 Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Mon, 7 Dec 2026 08:46:41 +0900
+Subject: [PATCH 05/16] scripts: sign-file: Sign with CMS under BoringSSL
+
+BoringSSL defines OPENSSL_NO_CMS but ships the CMS subset that sign-file
+uses. sign-file read that define as "no CMS" and fell back to PKCS#7,
+which only signs with SHA-1, so modules_install failed for every module
+with "only supports SHA1 signing" (exit 3) against the sha512 setting of
+lineageos_judyp_defconfig. kernel.mk does not stop on that error, so the
+modules reached vendor/lib/modules unsigned, and CONFIG_MODULE_SIG_FORCE
+would refuse to load them.
+
+Keep the PKCS#7 fallback for old OpenSSL only. While here, check the
+results of CMS_final, i2d_CMS_bio_stream and BIO_free against 1: they
+return 1 on success and 0 on failure, so the "< 0" checks never caught a
+failure (upstream Linux fixed the same checks).
+
+Tested: the host tool built with kbuild's command signs a module with
+sha512, and OpenSSL 3 verifies the appended CMS signature.
+
+Local change for the LineageOS 24.0 port (not upstream).
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: Ie817689fd1d6585059261abd8d6e992cc4ebbcde
+---
+ scripts/sign-file.c | 16 +++++++++++-----
+ 1 file changed, 11 insertions(+), 5 deletions(-)
+
+diff --git a/scripts/sign-file.c b/scripts/sign-file.c
+index 7da06f846..c6b106222 100755
+--- a/scripts/sign-file.c
++++ b/scripts/sign-file.c
+@@ -48,7 +48,13 @@
+  * signing with anything other than SHA1 - so we're stuck with that if such is
+  * the case.
+  */
+-#if OPENSSL_VERSION_NUMBER < 0x10000000L || defined(OPENSSL_NO_CMS)
++/*
++ * BoringSSL defines OPENSSL_NO_CMS, but it provides the subset of the CMS API
++ * used here (CMS_sign, CMS_add1_signer, CMS_final and i2d_CMS_bio_stream), so
++ * use CMS with it too.
++ */
++#if OPENSSL_VERSION_NUMBER < 0x10000000L || \
++	(defined(OPENSSL_NO_CMS) && !defined(OPENSSL_IS_BORINGSSL))
+ #define USE_PKCS7
+ #endif
+ #ifndef USE_PKCS7
+@@ -323,7 +329,7 @@ int main(int argc, char **argv)
+ 				     CMS_NOSMIMECAP | use_keyid |
+ 				     use_signed_attrs),
+ 		    "CMS_add1_signer");
+-		ERR(CMS_final(cms, bm, NULL, CMS_NOCERTS | CMS_BINARY) < 0,
++		ERR(CMS_final(cms, bm, NULL, CMS_NOCERTS | CMS_BINARY) != 1,
+ 		    "CMS_final");
+ 
+ #else
+@@ -342,7 +348,7 @@ int main(int argc, char **argv)
+ 			b = BIO_new_file(sig_file_name, "wb");
+ 			ERR(!b, "%s", sig_file_name);
+ #ifndef USE_PKCS7
+-			ERR(i2d_CMS_bio_stream(b, cms, NULL, 0) < 0,
++			ERR(i2d_CMS_bio_stream(b, cms, NULL, 0) != 1,
+ 			    "%s", sig_file_name);
+ #else
+ 			ERR(i2d_PKCS7_bio(b, pkcs7) < 0,
+@@ -375,7 +381,7 @@ int main(int argc, char **argv)
+ 
+ 	if (!raw_sig) {
+ #ifndef USE_PKCS7
+-		ERR(i2d_CMS_bio_stream(bd, cms, NULL, 0) < 0, "%s", dest_name);
++		ERR(i2d_CMS_bio_stream(bd, cms, NULL, 0) != 1, "%s", dest_name);
+ #else
+ 		ERR(i2d_PKCS7_bio(bd, pkcs7) < 0, "%s", dest_name);
+ #endif
+@@ -397,7 +403,7 @@ int main(int argc, char **argv)
+ 	ERR(BIO_write(bd, &sig_info, sizeof(sig_info)) < 0, "%s", dest_name);
+ 	ERR(BIO_write(bd, magic_number, sizeof(magic_number) - 1) < 0, "%s", dest_name);
+ 
+-	ERR(BIO_free(bd) < 0, "%s", dest_name);
++	ERR(BIO_free(bd) != 1, "%s", dest_name);
+ 
+ 	/* Finally, if we're signing in place, replace the original. */
+ 	if (replace_orig)
+-- 
+2.34.1
+

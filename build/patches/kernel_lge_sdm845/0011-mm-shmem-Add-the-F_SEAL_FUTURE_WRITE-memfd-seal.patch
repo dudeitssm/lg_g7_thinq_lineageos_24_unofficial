@@ -1,0 +1,108 @@
+From 6637e44a24d613f32096af72e8039806ec9016a4 Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Sat, 12 Dec 2026 14:03:41 +0900
+Subject: [PATCH 11/16] mm: shmem: Add the F_SEAL_FUTURE_WRITE memfd seal
+
+LineageOS 24.0 hwui seals the memfd it creates for every parcelled
+bitmap larger than 12 KiB with F_SEAL_GROW | F_SEAL_SHRINK |
+F_SEAL_FUTURE_WRITE (frameworks/base libs/hwui/jni/Bitmap.cpp,
+writeBlob()). This 4.9 kernel does not know F_SEAL_FUTURE_WRITE, so
+fcntl(F_ADD_SEALS) fails with EINVAL and Bitmap.writeToParcel() throws
+"Could not copy bitmap to parcel blob.". Every app that passes a large
+immutable bitmap through binder crashes, for example SOOP as soon as it
+sets the MediaSession artwork of a live stream.
+
+Backport the seal from upstream Linux 5.1 ("mm/memfd: add an
+F_SEAL_FUTURE_WRITE seal to memfd") together with the later upstream
+fix "mm, memfd: fix COW issue on MAP_PRIVATE and F_SEAL_FUTURE_WRITE
+mappings". Once the seal is set, write(), hole punching and new
+writable shared mappings are refused, and VM_MAYWRITE is cleared on
+shared mappings so mprotect() cannot make them writable again. Private
+mappings stay copy-on-write writable. In 4.9 the sealing code lives in
+mm/shmem.c (mm/memfd.c only exists since 4.16).
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: I214df24750f8ec2287c9fc32307e09d03bc01b01
+---
+ include/uapi/linux/fcntl.h |  1 +
+ mm/shmem.c                 | 31 +++++++++++++++++++++++++++----
+ 2 files changed, 28 insertions(+), 4 deletions(-)
+
+diff --git a/include/uapi/linux/fcntl.h b/include/uapi/linux/fcntl.h
+index ec69d55bc..dcf64af2f 100644
+--- a/include/uapi/linux/fcntl.h
++++ b/include/uapi/linux/fcntl.h
+@@ -40,6 +40,7 @@
+ #define F_SEAL_SHRINK	0x0002	/* prevent file from shrinking */
+ #define F_SEAL_GROW	0x0004	/* prevent file from growing */
+ #define F_SEAL_WRITE	0x0008	/* prevent writes */
++#define F_SEAL_FUTURE_WRITE	0x0010  /* prevent future writes while mapped */
+ /* (1U << 31) is reserved for signed error codes */
+ 
+ /*
+diff --git a/mm/shmem.c b/mm/shmem.c
+index 50a5750e5..931484200 100644
+--- a/mm/shmem.c
++++ b/mm/shmem.c
+@@ -2111,6 +2111,27 @@ int shmem_lock(struct file *file, int lock, struct user_struct *user)
+ 
+ static int shmem_mmap(struct file *file, struct vm_area_struct *vma)
+ {
++	struct shmem_inode_info *info = SHMEM_I(file_inode(file));
++
++	if (info->seals & F_SEAL_FUTURE_WRITE) {
++		/*
++		 * New PROT_WRITE and MAP_SHARED mmaps are not allowed when
++		 * "future write" seal active.
++		 */
++		if ((vma->vm_flags & VM_SHARED) && (vma->vm_flags & VM_WRITE))
++			return -EPERM;
++
++		/*
++		 * Since an F_SEAL_FUTURE_WRITE sealed memfd can be mapped as
++		 * MAP_SHARED and read-only, take care to not allow mprotect to
++		 * revert protections on such mappings. Do this only for shared
++		 * mappings. For private mappings, don't need to mask
++		 * VM_MAYWRITE as we still want them to be COW-writable.
++		 */
++		if (vma->vm_flags & VM_SHARED)
++			vma->vm_flags &= ~(VM_MAYWRITE);
++	}
++
+ 	file_accessed(file);
+ 	vma->vm_ops = &shmem_vm_ops;
+ 	if (IS_ENABLED(CONFIG_TRANSPARENT_HUGE_PAGECACHE) &&
+@@ -2210,8 +2231,9 @@ shmem_write_begin(struct file *file, struct address_space *mapping,
+ 	pgoff_t index = pos >> PAGE_SHIFT;
+ 
+ 	/* i_mutex is held by caller */
+-	if (unlikely(info->seals)) {
+-		if (info->seals & F_SEAL_WRITE)
++	if (unlikely(info->seals & (F_SEAL_GROW |
++				   F_SEAL_WRITE | F_SEAL_FUTURE_WRITE))) {
++		if (info->seals & (F_SEAL_WRITE | F_SEAL_FUTURE_WRITE))
+ 			return -EPERM;
+ 		if ((info->seals & F_SEAL_GROW) && pos + len > inode->i_size)
+ 			return -EPERM;
+@@ -2571,7 +2593,8 @@ static int shmem_wait_for_pins(struct address_space *mapping)
+ #define F_ALL_SEALS (F_SEAL_SEAL | \
+ 		     F_SEAL_SHRINK | \
+ 		     F_SEAL_GROW | \
+-		     F_SEAL_WRITE)
++		     F_SEAL_WRITE | \
++		     F_SEAL_FUTURE_WRITE)
+ 
+ int shmem_add_seals(struct file *file, unsigned int seals)
+ {
+@@ -2698,7 +2721,7 @@ static long shmem_fallocate(struct file *file, int mode, loff_t offset,
+ 		DECLARE_WAIT_QUEUE_HEAD_ONSTACK(shmem_falloc_waitq);
+ 
+ 		/* protected by i_mutex */
+-		if (info->seals & F_SEAL_WRITE) {
++		if (info->seals & (F_SEAL_WRITE | F_SEAL_FUTURE_WRITE)) {
+ 			error = -EPERM;
+ 			goto out;
+ 		}
+-- 
+2.34.1
+

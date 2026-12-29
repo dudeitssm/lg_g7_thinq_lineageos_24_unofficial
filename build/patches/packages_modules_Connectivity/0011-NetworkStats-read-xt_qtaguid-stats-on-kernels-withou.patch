@@ -1,0 +1,232 @@
+From 8f32f59f859f7826c012bd648df5ff9c204dea9e Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Wed, 9 Dec 2026 21:49:57 +0900
+Subject: [PATCH 11/14] NetworkStats: read xt_qtaguid stats on kernels without
+ eBPF
+
+Without eBPF there are no stats maps, so every poll failed with "Failed
+to parse bpf iface stats" and data usage stayed at zero. netd now feeds
+xt_qtaguid on those kernels; read it when the maps are unavailable:
+
+- interface totals from /proc/net/xt_qtaguid/iface_stat_fmt
+- per-UID detail from /proc/net/xt_qtaguid/stats, turned from
+  cumulative counters into increments as the stats map swap returns
+- UID counter sets through /proc/net/xt_qtaguid/ctrl instead of a wtf
+  per foreground change
+- skip the missing iface stats map in dumpsys instead of throwing
+
+Change-Id: Ib7e2f05fbc57b494154dc54334e3fd0cbf9ca6f2
+
+Assisted-by: LLM - Claude Opus 5.5
+(cherry picked from commit 1a0159c4bcdbb1c7ef65b753677c582d468b7ef1)
+Change-Id: Idbdd826701874ba3962c2186f4703f5ade634fda
+---
+ ...android_server_net_NetworkStatsFactory.cpp | 69 +++++++++++++++++++
+ .../server/net/NetworkStatsFactory.java       | 31 ++++++++-
+ .../server/net/NetworkStatsService.java       | 16 ++++-
+ 3 files changed, 114 insertions(+), 2 deletions(-)
+
+diff --git a/service-t/jni/com_android_server_net_NetworkStatsFactory.cpp b/service-t/jni/com_android_server_net_NetworkStatsFactory.cpp
+index 5edd0f6559..adfca5dabe 100644
+--- a/service-t/jni/com_android_server_net_NetworkStatsFactory.cpp
++++ b/service-t/jni/com_android_server_net_NetworkStatsFactory.cpp
+@@ -176,6 +176,71 @@ static int statsLinesToNetworkStats(JNIEnv* env, jclass clazz, jobject stats,
+     return 0;
+ }
+ 
++// Kernels without eBPF still count traffic in xt_qtaguid, through netd's "-m owner" bandwidth
++// rules. Both files are cumulative since boot.
++static const char* QTAGUID_UID_STATS = "/proc/net/xt_qtaguid/stats";
++static const char* QTAGUID_IFACE_STATS = "/proc/net/xt_qtaguid/iface_stat_fmt";
++
++static int parseQtaguidNetworkStatsDetail(std::vector<stats_line>* lines) {
++    FILE* fp = fopen(QTAGUID_UID_STATS, "re");
++    if (fp == nullptr) return -1;
++
++    // idx iface acct_tag_hex uid_tag_int cnt_set rx_bytes rx_packets tx_bytes tx_packets ...
++    // The header line doesn't parse and is skipped.
++    char buffer[512];
++    while (fgets(buffer, sizeof(buffer), fp) != nullptr) {
++        stats_line s = {};
++        uint32_t idx;
++        uint64_t acctTag;
++        if (sscanf(buffer, "%" SCNu32 " %31s 0x%" SCNx64 " %" SCNu32 " %" SCNu32 " %" SCNd64
++                   " %" SCNd64 " %" SCNd64 " %" SCNd64, &idx, s.iface, &acctTag, &s.uid, &s.set,
++                   &s.rxBytes, &s.rxPackets, &s.txBytes, &s.txPackets) != 9) {
++            continue;
++        }
++        s.tag = acctTag >> 32;
++        lines->push_back(s);
++    }
++    fclose(fp);
++    return 0;
++}
++
++static int parseQtaguidNetworkStatsDev(std::vector<stats_line>* lines) {
++    FILE* fp = fopen(QTAGUID_IFACE_STATS, "re");
++    if (fp == nullptr) return -1;
++
++    // ifname total_skb_rx_bytes total_skb_rx_packets total_skb_tx_bytes total_skb_tx_packets ...
++    char buffer[512];
++    while (fgets(buffer, sizeof(buffer), fp) != nullptr) {
++        stats_line s = {};
++        if (sscanf(buffer, "%31s %" SCNd64 " %" SCNd64 " %" SCNd64 " %" SCNd64, s.iface,
++                   &s.rxBytes, &s.rxPackets, &s.txBytes, &s.txPackets) != 5) {
++            continue;
++        }
++        s.uid = (uint32_t)android::bpf::UID_ALL;
++        s.set = (uint32_t)android::bpf::SET_ALL;
++        s.tag = (uint32_t)android::bpf::TAG_NONE;
++        lines->push_back(s);
++    }
++    fclose(fp);
++    return 0;
++}
++
++static int readQtaguidNetworkStatsDetail(JNIEnv* env, jclass clazz, jobject stats) {
++    std::vector<stats_line> lines;
++
++    if (parseQtaguidNetworkStatsDetail(&lines) < 0) return -1;
++
++    return statsLinesToNetworkStats(env, clazz, stats, lines);
++}
++
++static int readQtaguidNetworkStatsDev(JNIEnv* env, jclass clazz, jobject stats) {
++    std::vector<stats_line> lines;
++
++    if (parseQtaguidNetworkStatsDev(&lines) < 0) return -1;
++
++    return statsLinesToNetworkStats(env, clazz, stats, lines);
++}
++
+ static int readNetworkStatsDetail(JNIEnv* env, jclass clazz, jobject stats) {
+     std::vector<stats_line> lines;
+ 
+@@ -195,6 +260,10 @@ static int readNetworkStatsDev(JNIEnv* env, jclass clazz, jobject stats) {
+ static const JNINativeMethod gMethods[] = {
+     MAKE_JNI_NATIVE_METHOD("nativeReadNetworkStatsDetail", "(Landroid/net/NetworkStats;)I", readNetworkStatsDetail),
+     MAKE_JNI_NATIVE_METHOD("nativeReadNetworkStatsDev", "(Landroid/net/NetworkStats;)I", readNetworkStatsDev),
++    MAKE_JNI_NATIVE_METHOD("nativeReadQtaguidNetworkStatsDetail", "(Landroid/net/NetworkStats;)I",
++            readQtaguidNetworkStatsDetail),
++    MAKE_JNI_NATIVE_METHOD("nativeReadQtaguidNetworkStatsDev", "(Landroid/net/NetworkStats;)I",
++            readQtaguidNetworkStatsDev),
+ };
+ 
+ int register_android_server_net_NetworkStatsFactory(JNIEnv* env) {
+diff --git a/service-t/src/com/android/server/net/NetworkStatsFactory.java b/service-t/src/com/android/server/net/NetworkStatsFactory.java
+index 7d48b71d75..9354d01f12 100644
+--- a/service-t/src/com/android/server/net/NetworkStatsFactory.java
++++ b/service-t/src/com/android/server/net/NetworkStatsFactory.java
+@@ -103,6 +103,9 @@ public class NetworkStatsFactory {
+      */
+     @VisibleForTesting
+     public static class Dependencies {
++        /** Last cumulative xt_qtaguid snapshot, see {@link #getQtaguidNetworkStatsDetail}. */
++        private NetworkStats mLastQtaguidDetail;
++
+         /**
+          * Parse detailed statistics from bpf into given {@link NetworkStats} object. Values
+          * are expected to monotonically increase since device boot.
+@@ -112,10 +115,28 @@ public class NetworkStatsFactory {
+             final NetworkStats stats = new NetworkStats(SystemClock.elapsedRealtime(), 0);
+             final int ret = nativeReadNetworkStatsDetail(stats);
+             if (ret != 0) {
+-                throw new IOException("Failed to parse network stats");
++                return getQtaguidNetworkStatsDetail();
+             }
+             return stats;
+         }
++
++        /**
++         * Kernels without eBPF have no stats maps but still count per-UID traffic in xt_qtaguid.
++         * Its counters are cumulative since boot, so return the increase since the last read, as
++         * the bpf stats map swap does.
++         */
++        @NonNull
++        private NetworkStats getQtaguidNetworkStatsDetail() throws IOException {
++            final NetworkStats total = new NetworkStats(SystemClock.elapsedRealtime(), 0);
++            if (nativeReadQtaguidNetworkStatsDetail(total) != 0) {
++                throw new IOException("Failed to parse network stats");
++            }
++            final NetworkStats diff = mLastQtaguidDetail == null
++                    ? total : NetworkStats.subtract(total, mLastQtaguidDetail, null, null);
++            diff.setElapsedRealtime(total.getElapsedRealtime());
++            mLastQtaguidDetail = total;
++            return diff;
++        }
+         /**
+          * Parse device summary statistics from bpf into given {@link NetworkStats} object. Values
+          * are expected to monotonically increase since device boot.
+@@ -125,6 +146,8 @@ public class NetworkStatsFactory {
+             final NetworkStats stats = new NetworkStats(SystemClock.elapsedRealtime(), 6);
+             final int ret = nativeReadNetworkStatsDev(stats);
+             if (ret != 0) {
++                // Kernels without eBPF: the cumulative xt_qtaguid interface counters.
++                if (nativeReadQtaguidNetworkStatsDev(stats) == 0) return stats;
+                 throw new IOException("Failed to parse bpf iface stats");
+             }
+             return stats;
+@@ -375,6 +398,12 @@ public class NetworkStatsFactory {
+     @VisibleForTesting
+     public static native int nativeReadNetworkStatsDev(NetworkStats stats);
+ 
++    /** Like {@link #nativeReadNetworkStatsDetail}, from xt_qtaguid on kernels without eBPF. */
++    public static native int nativeReadQtaguidNetworkStatsDetail(NetworkStats stats);
++
++    /** Like {@link #nativeReadNetworkStatsDev}, from xt_qtaguid on kernels without eBPF. */
++    public static native int nativeReadQtaguidNetworkStatsDev(NetworkStats stats);
++
+     private static ProtocolException protocolExceptionWithCause(String message, Throwable cause) {
+         ProtocolException pe = new ProtocolException(message);
+         pe.initCause(cause);
+diff --git a/service-t/src/com/android/server/net/NetworkStatsService.java b/service-t/src/com/android/server/net/NetworkStatsService.java
+index 39948546b1..602cf357cf 100644
+--- a/service-t/src/com/android/server/net/NetworkStatsService.java
++++ b/service-t/src/com/android/server/net/NetworkStatsService.java
+@@ -208,6 +208,7 @@ import java.io.FileDescriptor;
+ import java.io.FileOutputStream;
+ import java.io.IOException;
+ import java.io.PrintWriter;
++import java.nio.charset.StandardCharsets;
+ import java.nio.file.Path;
+ import java.time.Clock;
+ import java.time.Instant;
+@@ -2054,7 +2055,7 @@ public class NetworkStatsService extends INetworkStatsService.Stub {
+ 
+     private void setKernelCounterSet(int uid, int set) {
+         if (mUidCounterSetMap == null) {
+-            Log.wtf(TAG, "Fail to set UidCounterSet: Null bpf map");
++            setQtaguidCounterSet(uid, set);
+             return;
+         }
+ 
+@@ -2075,6 +2076,15 @@ public class NetworkStatsService extends INetworkStatsService.Stub {
+         }
+     }
+ 
++    /** Kernels without eBPF keep the per-UID counter sets in xt_qtaguid. */
++    private static void setQtaguidCounterSet(int uid, int set) {
++        try (FileOutputStream out = new FileOutputStream("/proc/net/xt_qtaguid/ctrl")) {
++            out.write(("s " + set + " " + uid).getBytes(StandardCharsets.US_ASCII));
++        } catch (IOException e) {
++            Log.w(TAG, "Failed to set qtaguid counter set " + set + " for uid " + uid + ": " + e);
++        }
++    }
++
+     @VisibleForTesting
+     public void noteUidForeground(int uid, boolean uidForeground) {
+         PermissionUtils.enforceNetworkStackPermission(mContext);
+@@ -3332,6 +3342,10 @@ public class NetworkStatsService extends INetworkStatsService.Stub {
+ 
+     @GuardedBy("mStatsLock")
+     private void dumpIfaceStatsMapLocked(final IndentingPrintWriter pw) {
++        if (mIfaceStatsMap == null) {
++            return;
++        }
++
+         BpfDump.dumpMap(mIfaceStatsMap, pw, "mIfaceStatsMap",
+                 "ifaceIndex ifaceName rxBytes rxPackets txBytes txPackets",
+                 (key, value) -> {
+-- 
+2.47.3
+

@@ -1,0 +1,399 @@
+From 858ec982aed09c36b46678f00a9ce3b4e0c580fb Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Sun, 6 Dec 2026 13:58:52 +0900
+Subject: [PATCH 01/26] sdm845-common: Switch to the LGE AIDL touch HAL
+
+LineageOS 24.0 removed the vendor.lineage.touch@1.0 HIDL interface, so
+the common HIDL touch service no longer builds and its undefined
+dependency stops soong analysis for every product in the tree.
+
+hardware/lge now ships vendor.lineage.touch-service.lge (AIDL), which
+also covers the lge_qos swipe_enable node through its legacy interface
+with a per-device gesture map. Use it, drop the old service and its
+file context, and rely on hardware/lge's hal_lineage_touch_default
+rules, which are identical to the ones removed here.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: Iadcca4b53745ac9434cf97f63f3251e89e29aa00
+---
+ sdm845.mk                                     |   2 +-
+ sepolicy/vendor/file_contexts                 |   1 -
+ sepolicy/vendor/hal_lineage_touch_default.te  |   2 -
+ touch/.clang-format                           |  24 -----
+ touch/Android.bp                              |  34 ------
+ touch/TouchscreenGesture.cpp                  | 101 ------------------
+ touch/TouchscreenGesture.h                    |  59 ----------
+ touch/service.cpp                             |  46 --------
+ ...or.lineage.touch@1.0-service.lge_sdm845.rc |   8 --
+ ...r.lineage.touch@1.0-service.lge_sdm845.xml |  11 --
+ 10 files changed, 1 insertion(+), 287 deletions(-)
+ delete mode 100644 sepolicy/vendor/hal_lineage_touch_default.te
+ delete mode 100644 touch/.clang-format
+ delete mode 100644 touch/Android.bp
+ delete mode 100644 touch/TouchscreenGesture.cpp
+ delete mode 100644 touch/TouchscreenGesture.h
+ delete mode 100644 touch/service.cpp
+ delete mode 100644 touch/vendor.lineage.touch@1.0-service.lge_sdm845.rc
+ delete mode 100644 touch/vendor.lineage.touch@1.0-service.lge_sdm845.xml
+
+diff --git a/sdm845.mk b/sdm845.mk
+index 2f1d313..40d7bfa 100644
+--- a/sdm845.mk
++++ b/sdm845.mk
+@@ -360,7 +360,7 @@ PRODUCT_COPY_FILES += \
+ 
+ # Touch
+ PRODUCT_PACKAGES += \
+-    vendor.lineage.touch@1.0-service.lge_sdm845
++    vendor.lineage.touch-service.lge
+ 
+ # USB
+ PRODUCT_PACKAGES += \
+diff --git a/sepolicy/vendor/file_contexts b/sepolicy/vendor/file_contexts
+index ff42949..4331bcd 100644
+--- a/sepolicy/vendor/file_contexts
++++ b/sepolicy/vendor/file_contexts
+@@ -23,7 +23,6 @@
+ # HALs
+ /(vendor|system/vendor)/bin/hw/android\.hardware\.biometrics\.fingerprint@2\.1-service\.lge_sdm845      u:object_r:hal_fingerprint_default_exec:s0
+ /(vendor|system/vendor)/bin/hw/vendor\.lge\.hardware\.lgdata@1\.1-service                               u:object_r:hal_lgdata_default_exec:s0
+-/(vendor|system/vendor)/bin/hw/vendor\.lineage\.touch@1\.0-service\.lge_sdm845                          u:object_r:hal_lineage_touch_default_exec:s0
+ /(vendor|system/vendor)/bin/ppd                                                                         u:object_r:hal_display_color_default_exec:s0
+ /(vendor|system/vendor)/bin/qni                                                                         u:object_r:qni_exec:s0
+ /(vendor|system/vendor)/bin/qrtr-lookup                                                                 u:object_r:qrtr_exec:s0
+diff --git a/sepolicy/vendor/hal_lineage_touch_default.te b/sepolicy/vendor/hal_lineage_touch_default.te
+deleted file mode 100644
+index 3f2da1a..0000000
+--- a/sepolicy/vendor/hal_lineage_touch_default.te
++++ /dev/null
+@@ -1,2 +0,0 @@
+-allow hal_lineage_touch_default sysfs_lge_touch:dir search;
+-allow hal_lineage_touch_default sysfs_lge_touch:file rw_file_perms;
+diff --git a/touch/.clang-format b/touch/.clang-format
+deleted file mode 100644
+index 9b3f9d9..0000000
+--- a/touch/.clang-format
++++ /dev/null
+@@ -1,24 +0,0 @@
+-#
+-# Copyright (C) 2017 The Android Open Source Project
+-#
+-# Licensed under the Apache License, Version 2.0 (the "License");
+-# you may not use this file except in compliance with the License.
+-# You may obtain a copy of the License at
+-#
+-#      http://www.apache.org/licenses/LICENSE-2.0
+-#
+-# Unless required by applicable law or agreed to in writing, software
+-# distributed under the License is distributed on an "AS IS" BASIS,
+-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-# See the License for the specific language governing permissions and
+-# limitations under the License.
+-#
+-
+-BasedOnStyle: Google
+-CommentPragmas: NOLINT:.*
+-DerivePointerAlignment: false
+-AllowShortFunctionsOnASingleLine: Inline
+-ColumnLimit: 100
+-TabWidth: 4
+-UseTab: Never
+-IndentWidth: 4
+diff --git a/touch/Android.bp b/touch/Android.bp
+deleted file mode 100644
+index 34419a0..0000000
+--- a/touch/Android.bp
++++ /dev/null
+@@ -1,34 +0,0 @@
+-//
+-// Copyright (C) 2019 The LineageOS Project
+-//
+-// Licensed under the Apache License, Version 2.0 (the "License");
+-// you may not use this file except in compliance with the License.
+-// You may obtain a copy of the License at
+-//
+-//      http://www.apache.org/licenses/LICENSE-2.0
+-//
+-// Unless required by applicable law or agreed to in writing, software
+-// distributed under the License is distributed on an "AS IS" BASIS,
+-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+-// See the License for the specific language governing permissions and
+-// limitations under the License.
+-
+-cc_binary {
+-    name: "vendor.lineage.touch@1.0-service.lge_sdm845",
+-    vintf_fragments: ["vendor.lineage.touch@1.0-service.lge_sdm845.xml"],
+-    init_rc: ["vendor.lineage.touch@1.0-service.lge_sdm845.rc"],
+-    defaults: ["hidl_defaults"],
+-    relative_install_path: "hw",
+-    vendor: true,
+-    srcs: [
+-        "TouchscreenGesture.cpp",
+-        "service.cpp",
+-    ],
+-    shared_libs: [
+-        "libbase",
+-        "libcutils",
+-        "libhidlbase",
+-        "libutils",
+-        "vendor.lineage.touch@1.0",
+-    ],
+-}
+diff --git a/touch/TouchscreenGesture.cpp b/touch/TouchscreenGesture.cpp
+deleted file mode 100644
+index 493a21e..0000000
+--- a/touch/TouchscreenGesture.cpp
++++ /dev/null
+@@ -1,101 +0,0 @@
+-/*
+- * Copyright (C) 2019 The LineageOS Project
+- *
+- * Licensed under the Apache License, Version 2.0 (the "License");
+- * you may not use this file except in compliance with the License.
+- * You may obtain a copy of the License at
+- *
+- *      http://www.apache.org/licenses/LICENSE-2.0
+- *
+- * Unless required by applicable law or agreed to in writing, software
+- * distributed under the License is distributed on an "AS IS" BASIS,
+- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+- * See the License for the specific language governing permissions and
+- * limitations under the License.
+- */
+-
+-#define LOG_TAG "TouchscreenGestureService"
+-
+-#include <fstream>
+-
+-#include <android-base/file.h>
+-#include <android-base/logging.h>
+-#include <cutils/properties.h>
+-
+-#include "TouchscreenGesture.h"
+-
+-namespace vendor {
+-namespace lineage {
+-namespace touch {
+-namespace V1_0 {
+-namespace implementation {
+-
+-const std::string kGesturePath = "/sys/devices/virtual/input/lge_touch/swipe_enable";
+-
+-const std::map<int32_t, GestureInfo> kGestureInfoMap_judyln = {
+-    {0, {249, "Swipe Left"}},
+-    {1, {250, "Swipe Right"}},
+-    {2, {248, "Swipe Up"}},
+-    {3, {247, "Swipe Down"}},
+-};
+-
+-const std::map<int32_t, GestureInfo> kGestureInfoMap_judypn = {
+-    {0, {248, "Swipe Up"}},
+-    {1, {247, "Swipe Down"}},
+-    {2, {249, "Swipe Left"}},
+-    {3, {250, "Swipe Right"}},
+-};
+-
+-const std::map<int32_t, GestureInfo> kGestureInfoMap_judyp = {
+-    {0, {248, "Swipe Up"}},
+-    {1, {247, "Swipe Down"}},
+-    {2, {250, "Swipe Right"}},
+-    {3, {249, "Swipe Left"}},
+-};
+-
+-TouchscreenGesture::TouchscreenGesture() {
+-    char device[PROPERTY_VALUE_MAX];
+-    property_get("ro.boot.hardware", device, "UNKNOWN");
+-    
+-    if(!strcmp(device, "judyln"))
+-        kGestureInfoMap = kGestureInfoMap_judyln;
+-    else if(!strcmp(device, "judypn"))
+-        kGestureInfoMap = kGestureInfoMap_judypn;
+-    else if(!strcmp(device, "judyp"))
+-        kGestureInfoMap = kGestureInfoMap_judyp;
+-
+-}
+-
+-Return<void> TouchscreenGesture::getSupportedGestures(getSupportedGestures_cb resultCb) {
+-    std::vector<Gesture> gestures;
+-
+-    for (const auto& entry : kGestureInfoMap) {
+-        gestures.push_back({entry.first, entry.second.name, entry.second.keycode});
+-    }
+-    resultCb(gestures);
+-
+-    return Void();
+-}
+-
+-Return<bool> TouchscreenGesture::setGestureEnabled(
+-    const ::vendor::lineage::touch::V1_0::Gesture& gesture, bool enable) {
+-
+-    std::ofstream file(kGesturePath);
+-    std::map<int32_t, GestureInfo>::iterator it;
+-    it = kGestureInfoMap.find(gesture.id);
+-    if(it == kGestureInfoMap.end()) {
+-        return false;
+-    }
+-
+-    std::string output = std::to_string(it->first) + " " + std::to_string(enable);
+-    
+-    file << output;
+-
+-    return !file.fail();
+-}
+-
+-}  // namespace implementation
+-}  // namespace V1_0
+-}  // namespace touch
+-}  // namespace lineage
+-}  // namespace vendor
+diff --git a/touch/TouchscreenGesture.h b/touch/TouchscreenGesture.h
+deleted file mode 100644
+index 102c4ba..0000000
+--- a/touch/TouchscreenGesture.h
++++ /dev/null
+@@ -1,59 +0,0 @@
+-/*
+- * Copyright (C) 2019 The LineageOS Project
+- *
+- * Licensed under the Apache License, Version 2.0 (the "License");
+- * you may not use this file except in compliance with the License.
+- * You may obtain a copy of the License at
+- *
+- *      http://www.apache.org/licenses/LICENSE-2.0
+- *
+- * Unless required by applicable law or agreed to in writing, software
+- * distributed under the License is distributed on an "AS IS" BASIS,
+- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+- * See the License for the specific language governing permissions and
+- * limitations under the License.
+- */
+-
+-#ifndef VENDOR_LINEAGE_TOUCH_V1_0_TOUCHSCREENGESTURE_H
+-#define VENDOR_LINEAGE_TOUCH_V1_0_TOUCHSCREENGESTURE_H
+-
+-#include <vendor/lineage/touch/1.0/ITouchscreenGesture.h>
+-
+-#include <map>
+-
+-namespace {
+-typedef struct {
+-    int32_t keycode;
+-    const char* name;
+-} GestureInfo;
+-}  // anonymous namespace
+-
+-namespace vendor {
+-namespace lineage {
+-namespace touch {
+-namespace V1_0 {
+-namespace implementation {
+-
+-using ::android::hardware::Return;
+-using ::android::hardware::Void;
+-
+-class TouchscreenGesture : public ITouchscreenGesture {
+-   public:
+-    TouchscreenGesture();
+-
+-    // Methods from ::vendor::lineage::touch::V1_0::ITouchscreenGesture follow.
+-    Return<void> getSupportedGestures(getSupportedGestures_cb resultCb) override;
+-    Return<bool> setGestureEnabled(
+-        const ::vendor::lineage::touch::V1_0::Gesture& gesture, bool enable) override;
+-
+-   private:
+-    std::map<int32_t, GestureInfo> kGestureInfoMap;
+-};
+-
+-}  // namespace implementation
+-}  // namespace V1_0
+-}  // namespace touch
+-}  // namespace lineage
+-}  // namespace vendor
+-
+-#endif  // VENDOR_LINEAGE_TOUCH_V1_0_TOUCHSCREENGESTURE_H
+diff --git a/touch/service.cpp b/touch/service.cpp
+deleted file mode 100644
+index 881d441..0000000
+--- a/touch/service.cpp
++++ /dev/null
+@@ -1,46 +0,0 @@
+-/*
+- * Copyright (C) 2019 The LineageOS Project
+- *
+- * Licensed under the Apache License, Version 2.0 (the "License");
+- * you may not use this file except in compliance with the License.
+- * You may obtain a copy of the License at
+- *
+- *      http://www.apache.org/licenses/LICENSE-2.0
+- *
+- * Unless required by applicable law or agreed to in writing, software
+- * distributed under the License is distributed on an "AS IS" BASIS,
+- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+- * See the License for the specific language governing permissions and
+- * limitations under the License.
+- */
+-
+-#define LOG_TAG "vendor.lineage.touch@1.0-service.lge_sdm845"
+-
+-#include <android-base/logging.h>
+-#include <hidl/HidlTransportSupport.h>
+-
+-#include "TouchscreenGesture.h"
+-
+-using ::android::OK;
+-using ::android::sp;
+-
+-using ::vendor::lineage::touch::V1_0::ITouchscreenGesture;
+-using ::vendor::lineage::touch::V1_0::implementation::TouchscreenGesture;
+-
+-int main() {
+-    sp<ITouchscreenGesture> gestureService = new TouchscreenGesture();
+-
+-    android::hardware::configureRpcThreadpool(1, true /*callerWillJoin*/);
+-
+-    if (gestureService->registerAsService() != OK) {
+-        LOG(ERROR) << "Cannot register touchscreen gesture HAL service.";
+-        return 1;
+-    }
+-
+-    LOG(INFO) << "Touchscreen HAL service ready.";
+-
+-    android::hardware::joinRpcThreadpool();
+-
+-    LOG(ERROR) << "Touchscreen HAL service failed to join thread pool.";
+-    return 1;
+-}
+diff --git a/touch/vendor.lineage.touch@1.0-service.lge_sdm845.rc b/touch/vendor.lineage.touch@1.0-service.lge_sdm845.rc
+deleted file mode 100644
+index a399236..0000000
+--- a/touch/vendor.lineage.touch@1.0-service.lge_sdm845.rc
++++ /dev/null
+@@ -1,8 +0,0 @@
+-on boot
+-    chown system system /sys/devices/virtual/input/lge_touch/swipe_enable
+-    chmod 664 /sys/devices/virtual/input/lge_touch/swipe_enable
+-
+-service touch-hal-1-0 /vendor/bin/hw/vendor.lineage.touch@1.0-service.lge_sdm845
+-    class hal
+-    user system
+-    group system
+diff --git a/touch/vendor.lineage.touch@1.0-service.lge_sdm845.xml b/touch/vendor.lineage.touch@1.0-service.lge_sdm845.xml
+deleted file mode 100644
+index ae4d0a0..0000000
+--- a/touch/vendor.lineage.touch@1.0-service.lge_sdm845.xml
++++ /dev/null
+@@ -1,11 +0,0 @@
+-<manifest version="1.0" type="device">
+-    <hal format="hidl" optional="true">
+-        <name>vendor.lineage.touch</name>
+-        <transport>hwbinder</transport>
+-        <version>1.0</version>
+-        <interface>
+-            <name>ITouchscreenGesture</name>
+-            <instance>default</instance>
+-        </interface>
+-    </hal>
+-</manifest>
+-- 
+2.47.3
+

@@ -1,0 +1,46 @@
+From 2b3880329c1d09e1371bc3d35e5c5ea2b9680e6c Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Sat, 12 Dec 2026 17:43:48 +0900
+Subject: [PATCH 16/16] Revert "DEBUG: reboot: Panic on restart with
+ reboot_panic=1"
+
+This reverts commit 284477f0a4c9367311069ecfe571838f703170a1.
+---
+ kernel/reboot.c | 12 ------------
+ 1 file changed, 12 deletions(-)
+
+diff --git a/kernel/reboot.c b/kernel/reboot.c
+index f61854005..01df16334 100644
+--- a/kernel/reboot.c
++++ b/kernel/reboot.c
+@@ -11,7 +11,6 @@
+ #include <linux/kexec.h>
+ #include <linux/kmod.h>
+ #include <linux/kmsg_dump.h>
+-#include <linux/moduleparam.h>
+ #include <linux/reboot.h>
+ #include <linux/suspend.h>
+ #include <linux/syscalls.h>
+@@ -212,19 +211,8 @@ void migrate_to_reboot_cpu(void)
+  *	Shutdown everything and perform a clean reboot.
+  *	This is not safe to call in interrupt context.
+  */
+-/*
+- * DEBUG (local only, revert before release): with reboot_panic=1 on the command
+- * line every restart becomes a panic. The V35 restarts cold and loses ramoops,
+- * but LG's crash path keeps the kernel log (init's log included) in the
+- * "pstore" partition, so this shows why an early boot asked for a restart.
+- */
+-static bool reboot_panic;
+-core_param(reboot_panic, reboot_panic, bool, 0644);
+-
+ void kernel_restart(char *cmd)
+ {
+-	if (reboot_panic)
+-		panic("DEBUG reboot_panic: restart command '%s'", cmd ? cmd : "");
+ 	kernel_restart_prepare(cmd);
+ 	migrate_to_reboot_cpu();
+ 	syscore_shutdown();
+-- 
+2.34.1
+

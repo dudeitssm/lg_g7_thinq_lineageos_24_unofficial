@@ -1,0 +1,41 @@
+From 67f0ba633bb31e89bf5f5b7fb3e9f05de38b394b Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Wed, 9 Dec 2026 21:49:57 +0900
+Subject: [PATCH 12/14] NetworkStats: no socket-destroy listener without eBPF
+
+The socket-destroy listener deletes the closed socket's entry from the
+cookie tag map. On kernels without eBPF that map is null, so every
+socket close threw a NullPointerException and logged its stack trace
+from system_server, several times a second while an app streams.
+
+Start the listener only when the map exists.
+
+Change-Id: I86de035f43857b8a03e327f9c1295330016040ce
+
+Assisted-by: LLM - Claude Opus 5.5
+(cherry picked from commit ff7fd40535eb222fde5a7d213cf8e5e824d55463)
+Change-Id: I7428a58c04308e8a0ad28550175d4848fcd403ba
+---
+ .../src/com/android/server/net/NetworkStatsService.java     | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/service-t/src/com/android/server/net/NetworkStatsService.java b/service-t/src/com/android/server/net/NetworkStatsService.java
+index 602cf357cf..f20c901c9f 100644
+--- a/service-t/src/com/android/server/net/NetworkStatsService.java
++++ b/service-t/src/com/android/server/net/NetworkStatsService.java
+@@ -714,7 +714,11 @@ public class NetworkStatsService extends INetworkStatsService.Stub {
+                 Log.e(TAG, "Failed to delete CookieTagMap entry for " + sockId.cookie  + ": " + e);
+             }
+         }, mHandler);
+-        mHandler.post(mSkDestroyListener::start);
++        // Without eBPF there is no cookie tag map, so there is nothing to clean up when a socket
++        // is destroyed; listening would only throw on every socket close.
++        if (mCookieTagMap != null) {
++            mHandler.post(mSkDestroyListener::start);
++        }
+     }
+ 
+     /**
+-- 
+2.47.3
+

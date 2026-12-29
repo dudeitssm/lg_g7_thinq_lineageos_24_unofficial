@@ -1,0 +1,69 @@
+From 7e34c0af04a5956b919cbd658c25cffa6f1c5850 Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Thu, 10 Dec 2026 00:54:28 +0900
+Subject: [PATCH 13/14] netbpfload: skip BPF setup before the kernel version
+ requirements
+
+The ro.kernel.ebpf.supported=false early return came after the kernel
+version requirements, so a 4.9 kernel (LG V35, judyp) still failed
+"Android U requires kernel 4.14." and init rebooted the device
+(reboot,bpfloader-failed) before the skip was reached. A device that
+declares no eBPF support gets no BPF setup at all, so the version
+requirements don't apply to it: check the property first.
+
+Devices that don't set the property are unchanged.
+
+Local only: needed by the judyp (kernel 4.9) LineageOS 24.0 port.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: If2d254d188e709b79d9a5cc3108cc5895e071c57
+---
+ bpf/loader/NetBpfLoad.cpp | 25 +++++++++++++------------
+ 1 file changed, 13 insertions(+), 12 deletions(-)
+
+diff --git a/bpf/loader/NetBpfLoad.cpp b/bpf/loader/NetBpfLoad.cpp
+index b6c2c39901..93c2cac8f2 100644
+--- a/bpf/loader/NetBpfLoad.cpp
++++ b/bpf/loader/NetBpfLoad.cpp
+@@ -1547,6 +1547,19 @@ static int doLoad(char** argv, char * const envp[]) {
+         return 2;
+     }
+ 
++    // Kernels without eBPF support for this release (ro.kernel.ebpf.supported=false: no bpf syscall at all,
++    // e.g. 3.4, or too old for these programs, e.g. 4.9 without JIT and BTF) get no BPF setup. Check that
++    // before the kernel version requirements below, which such kernels fail, and failing here reboots the
++    // device. Report the programs as loaded (what 'netbpfload done' does at the end of a normal run) and stop.
++    if (!GetBoolProperty("ro.kernel.ebpf.supported", true)) {
++        ALOGW("Kernel without eBPF support (ro.kernel.ebpf.supported=false), skipping BPF setup.");
++        if (!SetProperty("bpf.progs_loaded", "1")) {
++            ALOGE("Failed to set bpf.progs_loaded property to 1.");
++            return 125;
++        }
++        return 0;
++    }
++
+     // both S and T require kernel 4.9 (and eBpf support)
+     // (this also guarantees 'kernelVer' isn't an invalid uninitialized 0)
+     if (!isAtLeastKernelVersion(4, 9)) {
+@@ -1732,18 +1745,6 @@ static int doLoad(char** argv, char * const envp[]) {
+         return 22;
+     }
+ 
+-    // Kernels without eBPF (ro.kernel.ebpf.supported=false, e.g. 3.4) have neither the bpf syscall nor
+-    // /sys/fs/bpf, so there is nothing to load or pin, and failing here reboots the device. Report the
+-    // programs as loaded (what 'netbpfload done' does at the end of a normal run) and stop.
+-    if (!GetBoolProperty("ro.kernel.ebpf.supported", true)) {
+-        ALOGW("Kernel without eBPF support (ro.kernel.ebpf.supported=false), skipping BPF setup.");
+-        if (!SetProperty("bpf.progs_loaded", "1")) {
+-            ALOGE("Failed to set bpf.progs_loaded property to 1.");
+-            return 125;
+-        }
+-        return 0;
+-    }
+-
+     if (runningAsRoot) {
+         // Note: writing this proc file requires being root (always the case on V+)
+ 
+-- 
+2.47.3
+

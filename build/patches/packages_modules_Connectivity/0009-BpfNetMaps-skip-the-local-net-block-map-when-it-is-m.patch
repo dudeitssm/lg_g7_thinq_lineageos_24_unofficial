@@ -1,0 +1,47 @@
+From 5f52240b27812fd4f6cac420e4df934fe8a77c8f Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Wed, 9 Dec 2026 21:49:57 +0900
+Subject: [PATCH 09/14] BpfNetMaps: skip the local net block map when it is
+ missing
+
+Without BPF sLocalNetBlockedUidMap is null; removeUidFromLocalNetBlockMap
+already checks for that, but Android 17 also adds uids to the map while
+setting local network permissions for existing users, which crashed
+ConnectivityServiceThread. Do the same null check when adding and
+looking up uids.
+
+Change-Id: I9ed2a9f69f093511fb5e452b4491bcd156ed37fb
+
+Assisted-by: LLM - Claude Opus 5.5
+(cherry picked from commit 54ceab7f5d706bc7d823a4cf2b9c02c116965b47)
+Change-Id: If350d02364c266040bf283a96456b000aa1d33cb
+---
+ service/src/com/android/server/BpfNetMaps.java | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/service/src/com/android/server/BpfNetMaps.java b/service/src/com/android/server/BpfNetMaps.java
+index 8ec4cb6044..ac6cc4b786 100644
+--- a/service/src/com/android/server/BpfNetMaps.java
++++ b/service/src/com/android/server/BpfNetMaps.java
+@@ -1927,6 +1927,10 @@ public class BpfNetMaps {
+     @RequiresApi(Build.VERSION_CODES.CUR_DEVELOPMENT)
+     public void addUidToLocalNetBlockMap(final int uid) {
+         throwIfPre25Q2("addUidToLocalNetBlockMap is not available on pre-B devices");
++        if (sLocalNetBlockedUidMap == null) {
++            Log.w(TAG, "sLocalNetBlockedUidMap is null, skipping add for uid: " + uid);
++            return;
++        }
+         try {
+             sLocalNetBlockedUidMap.updateEntry(new U32(uid), new Bool(true));
+         } catch (ErrnoException e) {
+@@ -1941,6 +1945,7 @@ public class BpfNetMaps {
+     @RequiresApi(Build.VERSION_CODES.CUR_DEVELOPMENT)
+     public boolean isUidBlockedFromUsingLocalNetwork(final int uid) {
+         throwIfPre25Q2("isUidBlockedFromUsingLocalNetwork is not available on pre-B devices");
++        if (sLocalNetBlockedUidMap == null) return false;
+         try {
+             final Bool value = sLocalNetBlockedUidMap.getValue(new U32(uid));
+             return value == null ? false : value.val;
+-- 
+2.47.3
+

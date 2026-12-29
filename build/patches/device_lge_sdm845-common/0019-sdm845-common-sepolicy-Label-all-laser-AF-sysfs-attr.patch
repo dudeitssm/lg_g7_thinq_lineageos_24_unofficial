@@ -1,0 +1,43 @@
+From 2693420b59d7306c9dccacf8d899884ad7b3424f Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Sat, 12 Dec 2026 17:43:46 +0900
+Subject: [PATCH 19/26] sdm845-common: sepolicy: Label all laser AF sysfs
+ attributes
+
+The rear cameras did not start: configure_streams failed because CamX
+could not set up its autofocus "custom link" (camxcafioutil.cpp:301,
+"Failed to initialize AutoFocus"). The LG AF path opens enable_ps_sensor
+of the STM VL53L0 laser input device, which was still labeled sysfs:
+
+  avc: denied { read write } for name="enable_ps_sensor"
+  scontext=u:r:hal_camera_default:s0 tcontext=u:object_r:sysfs:s0
+
+The 24.0 QTI policy no longer labels these nodes, and only
+ldaf_thread_pause was labeled here. Give every attribute that ueventd.rc
+hands to system:input the sysfs_ldaf label the camera HAL already has
+access to. Checked on the phone by relabeling the four nodes by hand:
+photo on the main, wide and front cameras and video recording work.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: I8635105c1645361610a43b00ed7cf6f1ba7e685f
+---
+ sepolicy/vendor/file_contexts | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/sepolicy/vendor/file_contexts b/sepolicy/vendor/file_contexts
+index 0908dc3..4a00f8e 100644
+--- a/sepolicy/vendor/file_contexts
++++ b/sepolicy/vendor/file_contexts
+@@ -28,4 +28,8 @@
+ # Sys files
+ /sys/kernel/boot_cdsp/boot                                                                  u:object_r:sysfs_boot_cdsp:s0
+ /sys/devices(/platform)?/soc/[a-f0-9]+.qcom,cam-req-mgr/video4linux/video[0-33]/name(/.*)?  u:object_r:sysfs_graphics:s0
+-/sys/devices/virtual/input/input[0-9]+/ldaf_thread_pause          u:object_r:sysfs_ldaf:s0
++/sys/devices/virtual/input/input[0-9]+/do_flush               u:object_r:sysfs_ldaf:s0
++/sys/devices/virtual/input/input[0-9]+/enable_ps_sensor       u:object_r:sysfs_ldaf:s0
++/sys/devices/virtual/input/input[0-9]+/laser_offset_calibrate u:object_r:sysfs_ldaf:s0
++/sys/devices/virtual/input/input[0-9]+/ldaf_thread_pause      u:object_r:sysfs_ldaf:s0
++/sys/devices/virtual/input/input[0-9]+/set_delay_ms           u:object_r:sysfs_ldaf:s0
+-- 
+2.47.3
+

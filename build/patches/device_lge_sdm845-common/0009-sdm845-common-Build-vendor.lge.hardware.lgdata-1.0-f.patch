@@ -1,0 +1,33 @@
+From d9cb2c5d6da2f8b7c3562f958e95e6a41be993ec Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Sun, 6 Dec 2026 14:55:14 +0900
+Subject: [PATCH 09/26] sdm845-common: Build vendor.lge.hardware.lgdata@1.0
+ from hardware/lge
+
+hardware/lge 24.0 defines the vendor.lge.hardware.lgdata@1.0 HIDL
+interface, so the stock library now clashes with the source module
+("partition is different") and stops soong analysis. Stop shipping the
+blob, as lge sm7250-common does; the stock lgdata 1.1 libraries link
+the source-built vendor variant.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: I7f84b815c2edeada0935791ac4bac18bc2aff401
+---
+ proprietary-files.txt | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/proprietary-files.txt b/proprietary-files.txt
+index 1a76648..8c4729a 100644
+--- a/proprietary-files.txt
++++ b/proprietary-files.txt
+@@ -743,7 +743,6 @@ vendor/lib/LGDataFeature_vendor.so
+ vendor/lib64/LGDataFeature_vendor.so
+ vendor/lib64/lgdatavendorlib.so
+ vendor/lib64/lge_qcci_data.so
+-vendor/lib64/vendor.lge.hardware.lgdata@1.0.so
+ vendor/lib64/vendor.lge.hardware.lgdata@1.1.so
+ 
+ # RIL (VSS IMS)
+-- 
+2.47.3
+

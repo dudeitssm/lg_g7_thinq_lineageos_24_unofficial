@@ -1,0 +1,59 @@
+From 7f0e77ab2a3d5e2e0babe8dc7b8c08ac5dbf2a2d Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Sun, 6 Dec 2026 15:08:41 +0900
+Subject: [PATCH 04/16] qcacld-3.0, qca-wifi-host-cmn: Return QDF_STATUS from
+ QDF_STATUS functions
+
+htt_h2t_rx_ring_cfg_msg_hl() and hif_send_head() return QDF_STATUS but
+three error paths return A_ERROR from the A_STATUS enum. clang 22 turns
+-Wimplicit-enum-enum-cast into an error. Return QDF_STATUS_E_FAILURE
+instead; callers only compare against QDF_STATUS_SUCCESS, so behaviour
+is unchanged.
+
+Local change for the LineageOS 24.0 port (not upstream).
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: Ief09731d9d7db9db1d995ef3fb967f8c880cc9f7
+---
+ drivers/staging/qca-wifi-host-cmn/hif/src/ce/ce_main.c | 2 +-
+ drivers/staging/qcacld-3.0/core/dp/htt/htt_h2t.c       | 4 ++--
+ 2 files changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/staging/qca-wifi-host-cmn/hif/src/ce/ce_main.c b/drivers/staging/qca-wifi-host-cmn/hif/src/ce/ce_main.c
+index 2f7bdecf9..42b01567f 100644
+--- a/drivers/staging/qca-wifi-host-cmn/hif/src/ce/ce_main.c
++++ b/drivers/staging/qca-wifi-host-cmn/hif/src/ce/ce_main.c
+@@ -1750,7 +1750,7 @@ hif_send_head(struct hif_opaque_softc *hif_ctx,
+ 
+ 	if (qdf_unlikely(ce_hdl == NULL)) {
+ 		HIF_ERROR("%s: error CE handle is null", __func__);
+-		return A_ERROR;
++		return QDF_STATUS_E_FAILURE;
+ 	}
+ 
+ 	QDF_NBUF_UPDATE_TX_PKT_COUNT(nbuf, QDF_NBUF_TX_PKT_HIF);
+diff --git a/drivers/staging/qcacld-3.0/core/dp/htt/htt_h2t.c b/drivers/staging/qcacld-3.0/core/dp/htt/htt_h2t.c
+index b2ca24249..43cf35017 100644
+--- a/drivers/staging/qcacld-3.0/core/dp/htt/htt_h2t.c
++++ b/drivers/staging/qcacld-3.0/core/dp/htt/htt_h2t.c
+@@ -616,7 +616,7 @@ htt_h2t_rx_ring_cfg_msg_hl(struct htt_pdev_t *pdev)
+ 
+ 	pkt = htt_htc_pkt_alloc(pdev);
+ 	if (!pkt)
+-		return A_ERROR; /* failure */
++		return QDF_STATUS_E_FAILURE; /* failure */
+ 
+ 	/*
+ 	 * show that this is not a tx frame download
+@@ -632,7 +632,7 @@ htt_h2t_rx_ring_cfg_msg_hl(struct htt_pdev_t *pdev)
+ 		HTC_HEADER_LEN + HTC_HDR_ALIGNMENT_PADDING, 4, true);
+ 	if (!msg) {
+ 		htt_htc_pkt_free(pdev, pkt);
+-		return A_ERROR; /* failure */
++		return QDF_STATUS_E_FAILURE; /* failure */
+ 	}
+ 	/*
+ 	 * Set the length of the message.
+-- 
+2.34.1
+

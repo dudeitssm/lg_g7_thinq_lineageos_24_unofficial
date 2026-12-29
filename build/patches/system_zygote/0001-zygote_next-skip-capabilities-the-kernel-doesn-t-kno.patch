@@ -1,0 +1,44 @@
+From d8e3f53e956f69fd144a5378836f206bb25b190d Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Thu, 10 Dec 2026 00:54:37 +0900
+Subject: [PATCH] zygote_next: skip capabilities the kernel doesn't know when
+ dropping the bounding set
+
+Kernel 3.4 (ef63) knows capabilities up to CAP_BLOCK_SUSPEND (36).
+PR_CAPBSET_READ fails with EINVAL for the newer ones (CAP_AUDIT_READ ..
+CAP_CHECKPOINT_RESTORE), and the child panicked on the first of them,
+after it had already dropped part of its bounding set, so crash_dump
+couldn't attach either. Chrome's renderers died this way.
+
+The Java zygote stops at the first capability the kernel rejects. Skip
+those capabilities here too; they can't be in the bounding set anyway.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: I0e4f25405aef3a67f8604b59092ec92f61230caf
+(cherry picked from commit 25fb8c1a5e485f2d40df5136695c93639a2d587f)
+---
+ zygote/src/child_process.rs | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/zygote/src/child_process.rs b/zygote/src/child_process.rs
+index f6ec741..4858280 100644
+--- a/zygote/src/child_process.rs
++++ b/zygote/src/child_process.rs
+@@ -79,11 +79,12 @@ pub(crate) fn re_initialize(
+             .expect("Failed to store additive capabilities");
+     }
+ 
+-    // Drop capabilities bounding set if requested
++    // Drop capabilities bounding set if requested. Older kernels reject queries for capabilities newer
++    // than they are; those can't be in the bounding set, so skip them, as the Java zygote does.
+     if let Some(cap_bound) = spawn_params.cap_bound {
+         for flag in cap_bound.complement().iter() {
+             let cap = Capability::try_from(flag.bits().trailing_zeros()).unwrap();
+-            if cap::cap_within_bound(cap).expect("Failed to check capability bound") {
++            if let Ok(true) = cap::cap_within_bound(cap) {
+                 cap::cap_drop_bound(cap).expect("Failed to drop capability bound");
+             }
+         }
+-- 
+2.47.3
+

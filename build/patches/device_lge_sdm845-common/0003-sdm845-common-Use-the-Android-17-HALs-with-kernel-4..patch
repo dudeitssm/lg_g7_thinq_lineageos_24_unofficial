@@ -1,0 +1,148 @@
+From 1972e35860449e2ea369a68648f6cfc4d1af62b8 Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Sun, 6 Dec 2026 14:09:39 +0900
+Subject: [PATCH 03/26] sdm845-common: Use the Android 17 HALs with kernel 4.9
+
+- Radio: hardware/lge's AIDL radio bridge replaces the removed
+  radio@1.4 LGE service.
+- Health: QTI AIDL health for Android and recovery replaces health 2.1.
+- Sound trigger 2.3 implementation (FCM 7).
+- Drop the context hub, ConfigStore disabler and ANT app packages that
+  24.0 no longer has; fastbootd comes from the default packaging.
+- Use the libion legacy implementation, the power-libperfmgr namespace
+  and the boolean soong setter for the GPT utils, as sm8150-common does
+  on 24.0.
+- Kernel 4.9 lacks the userfaultfd features ART's CMC collector needs:
+  PRODUCT_ENABLE_UFFD_GC := false.
+- ro.bpf.kver_override=5.10.239 only passes netbpfload's kernel version
+  gate (same value as sm8150-common/sm8250-common).
+- FCM 7 starts at kernel 5.4, so stop enforcing the VINTF kernel
+  requirements for OTA packages; HAL manifests are still checked.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: I0fb8c2f55587447b89af5cfddaf02a06638ffb92
+---
+ sdm845.mk | 41 ++++++++++++++++-------------------------
+ 1 file changed, 16 insertions(+), 25 deletions(-)
+
+diff --git a/sdm845.mk b/sdm845.mk
+index 40d7bfa..794786b 100644
+--- a/sdm845.mk
++++ b/sdm845.mk
+@@ -45,7 +45,7 @@ PRODUCT_PACKAGES += \
+     android.hardware.boot-service.qti \
+     android.hardware.boot-service.qti.recovery
+ 
+-$(call soong_config_set,QTI_GPT_UTILS,USE_BSG_FRAMEWORK,false)
++$(call soong_config_set_bool,QTI_GPT_UTILS,USE_BSG_FRAMEWORK,false)
+ 
+ AB_OTA_POSTINSTALL_CONFIG += \
+     RUN_POSTINSTALL_system=true \
+@@ -86,7 +86,7 @@ PRODUCT_PACKAGES += \
+     tinymix
+ 
+ PRODUCT_PACKAGES += \
+-    android.hardware.soundtrigger@2.2-impl \
++    android.hardware.soundtrigger@2.3-impl \
+     sound_trigger.primary.sdm845
+ 
+ PRODUCT_COPY_FILES += \
+@@ -103,10 +103,6 @@ PRODUCT_COPY_FILES += \
+     frameworks/av/services/audiopolicy/config/r_submix_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/r_submix_audio_policy_configuration.xml \
+     frameworks/av/services/audiopolicy/config/usb_audio_policy_configuration.xml:$(TARGET_COPY_OUT_VENDOR)/etc/usb_audio_policy_configuration.xml
+ 
+-# ANT+
+-PRODUCT_PACKAGES += \
+-    AntHalService-Soong
+-
+ # Boot animation
+ TARGET_BOOTANIMATION_HALF_RES := true
+ TARGET_SCREEN_HEIGHT := 3120
+@@ -123,18 +119,12 @@ PRODUCT_COPY_FILES += \
+     system/core/libprocessgroup/profiles/cgroups_28.json:$(TARGET_COPY_OUT_VENDOR)/etc/cgroups.json \
+     system/core/libprocessgroup/profiles/task_profiles_28.json:$(TARGET_COPY_OUT_VENDOR)/etc/task_profiles.json
+ 
+-# Context Hub
+-PRODUCT_PACKAGES += \
+-    android.hardware.contexthub@1.0-impl.generic \
+-    android.hardware.contexthub@1.0-service
+-
+-# ConfigStore
+-PRODUCT_PACKAGES += \
+-    disable_configstore
+-
+ # Dalvik
+ $(call inherit-product, frameworks/native/build/phone-xhdpi-6144-dalvik-heap.mk)
+ 
++# Kernel 4.9 lacks the userfaultfd features required by ART's CMC collector.
++PRODUCT_ENABLE_UFFD_GC := false
++
+ # Display
+ PRODUCT_PACKAGES += \
+     android.hardware.graphics.composer@2.3-service \
+@@ -151,9 +141,8 @@ PRODUCT_PACKAGES += \
+ PRODUCT_PACKAGES += \
+     android.hardware.drm-service.clearkey
+ 
+-# Fastbootd
+-PRODUCT_PACKAGES += \
+-    fastbootd
++# The real kernel is 4.9. This only passes netbpfload's version gate.
++PRODUCT_PRODUCT_PROPERTIES += ro.bpf.kver_override=5.10.239
+ 
+ # FM packages
+ PRODUCT_PACKAGES += \
+@@ -172,9 +161,8 @@ PRODUCT_COPY_FILES += \
+ 
+ # Health
+ PRODUCT_PACKAGES += \
+-    android.hardware.health@2.1-impl \
+-    android.hardware.health@2.1-impl.recovery \
+-    android.hardware.health@2.1-service
++    android.hardware.health-service.qti \
++    android.hardware.health-service.qti_recovery
+ 
+ # Hotword Enrollement
+ PRODUCT_COPY_FILES += \
+@@ -194,6 +182,9 @@ $(foreach f,$(wildcard $(LOCAL_PATH)/rootdir/bin/*.sh),\
+ 
+ $(call soong_config_set,libinit,vendor_init_lib,//$(LOCAL_PATH):libinit_lge_sdm845)
+ 
++# ION
++$(call soong_config_set_bool,libion,legacy_impl,true)
++
+ # IPA
+ PRODUCT_PACKAGES += \
+     ipacm \
+@@ -322,7 +313,7 @@ $(call soong_config_set,lineage_recovery,bootloader_message_offset,128)
+ 
+ # Radio
+ PRODUCT_PACKAGES += \
+-    android.hardware.radio@1.4-service.lge
++    android.hardware.radio-service.lge
+ 
+ # Seccomp policy
+ PRODUCT_COPY_FILES += \
+@@ -339,7 +330,7 @@ PRODUCT_SOONG_NAMESPACES += \
+     $(LOCAL_PATH) \
+     hardware/lge \
+     hardware/google/interfaces \
+-    hardware/google/pixel \
++    hardware/google/pixel/power-libperfmgr \
+     hardware/lineage/interfaces/power-libperfmgr \
+     hardware/qcom-caf/common/libqti-perfd-client
+ 
+@@ -366,8 +357,8 @@ PRODUCT_PACKAGES += \
+ PRODUCT_PACKAGES += \
+     android.hardware.usb@1.3-service.dual_role_usb
+ 
+-# Vintf
+-PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := true
++# FCM 7 starts at kernel 5.4. Keep checking the HAL manifests for OTAs.
++PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := false
+ 
+ # WiFi
+ PRODUCT_PACKAGES += \
+-- 
+2.47.3
+

@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Local manifest for the g710ulm LOS 24 port.
+
+  NOTE: with PINNED=true (the make sync default) this file is NOT used — the
+  resolved snapshot build/pinned-manifest-g710ulm.xml supersedes it and pins every
+  project to a full SHA. This file is the tracking-mode config (make sync
+  PINNED=false): it adds the LG/CAF trees and overrides shared projects so the
+  tree follows the live lineage-24.0 branch. It also stays the source of truth
+  for build/gen-pinned-manifest.py, which reads the fetchable bases from it.
+
+  MAIN manifest = official LineageOS lineage-24.0
+    (repo init -u https://github.com/LineageOS/android.git -b lineage-24.0).
+
+  WHY NOT sonseh's pinned-manifest.xml as main? It pins every project to a 12-char
+  commit prefix, and repo only treats a revision as a SHA when it is a FULL 40-hex
+  id (git_config.ID_RE = ^[0-9a-f]{40}$); shorter prefixes are fetched as branch
+  names (refs/heads/<prefix>) and don't exist — so the snapshot cannot be synced
+  from scratch. It only ever worked on sonseh's own machine, where the objects
+  were already local. The file exists only inside his sources zip (reference-only;
+  the pipeline no longer downloads it). Its patch-base commits are recorded in
+  build/patches/<project>/ and build/apply-patches.sh.
+
+  This file therefore:
+   A) ADDS the trees the official 24.0 manifest lacks (verified ABSENT from
+      default.xml + snippets/lineage.xml, 2026-12-19 — no duplicate-path conflicts):
+      - our three g710ulm trees (device/lge/g710ulm is PINNED to a SHA — see its entry)
+      - shared LG sdm845 device/vendor trees pinned to the FULL SHAs of sonseh's
+        patch bases (patches/README.txt) so make apply-patches git-ams his series
+        cleanly on top
+      - judyp (V35) reference trees @ lineage-22.2 — read-only line-by-line
+        reference for the g710ulm device-tree port
+      - hardware/lge @ lineage-24.0 (official branch exists — verified 2026-12-19)
+      - kernel/lge/sdm845 @ the org lineage-22.2 base 16c83a1f965b... (sonseh's
+        published 16-patch series is applied on top by make apply-patches; see
+        build/patches/kernel_lge_sdm845/README.md)
+      - sdm845 CAF HALs @ lineage-23.2-caf-sdm845, borrowed from the 23.2 CAF
+        branch exactly as sonseh did (the official snippet only carries sm8450+
+        CAF trees). The os_pickup_qssi.bp linkfiles are now UPSTREAM in the
+        official manifest (snippets/lineage.xml) — no local hack needed.
+   B) OVERRIDES 9 shared projects to sonseh's patch-base commits (full SHAs, all
+      verified reachable on their public branches, 2026-12-19): his patches were
+      cut over exactly these commits. repo fetches all branch heads (+tags), then
+      resolves the SHA locally — no special server support needed (project.py
+      _Fetch: is_sha1 -> upstream/heads only in the refspec).
+-->
+<manifest>
+  <!-- ===== A) ADDITIONS ===== -->
+  <project path="device/lge/g710ulm"           name="LineageOS/android_device_lge_g710ulm"             revision="ea06a35f8b1f5f490a55f4abff93ce8149201239" upstream="lineage-22.2" dest-branch="lineage-22.2" /><!-- pinned 2026-12-23: parent of our porting commit 771de16 (now in build/patches/). A branch revision loses that commit on a fresh sync -->
+  <project path="device/lge/judyln-common"     name="LineageOS/android_device_lge_judyln-common"       revision="lineage-22.2" />
+  <project path="vendor/lge/g710ulm"           name="TheMuppets/proprietary_vendor_lge_g710ulm"        revision="lineage-22.2" clone-depth="1" />
+  <project path="vendor/lge/judyln-common"    name="TheMuppets/proprietary_vendor_lge_judyln-common"   revision="lineage-22.2" clone-depth="1" /><!-- added 2026-12-20: device/lge/judyln-common inherits its vendor.mk -->
+  <project path="device/lge/sdm845-common"     name="LineageOS/android_device_lge_sdm845-common"       revision="31815e4878a228df0ee486b38f3dc755a23d42fc" upstream="lineage-22.2" dest-branch="lineage-22.2" />
+  <project path="vendor/lge/sdm845-common"     name="TheMuppets/proprietary_vendor_lge_sdm845-common"  revision="4819fd7edffe796b2e89e7d75e328cb1e0efc13f" upstream="lineage-22.2" dest-branch="lineage-22.2" clone-depth="1" />
+  <project path="device/lge/judyp"             name="LineageOS/android_device_lge_judyp"               revision="lineage-22.2" />
+  <project path="vendor/lge/judyp"             name="TheMuppets/proprietary_vendor_lge_judyp"          revision="lineage-22.2" clone-depth="1" />
+  <project path="hardware/lge"                 name="LineageOS/android_hardware_lge"                   revision="lineage-24.0" />
+  <project path="kernel/lge/sdm845"            name="LineageOS/android_kernel_lge_sdm845"              revision="16c83a1f965b45dc6707a5d5afdb0904b419aff2" upstream="lineage-22.2" dest-branch="lineage-22.2" clone-depth="1" />
+  <project path="hardware/qcom-caf/sdm845/audio"   name="LineageOS/android_hardware_qcom_audio"   revision="lineage-23.2-caf-sdm845" />
+  <project path="hardware/qcom-caf/sdm845/display" name="LineageOS/android_hardware_qcom_display" revision="lineage-23.2-caf-sdm845" />
+  <project path="hardware/qcom-caf/sdm845/media"   name="LineageOS/android_hardware_qcom_media"   revision="lineage-23.2-caf-sdm845" />
+
+  <!-- ===== C) EXTENDS on official projects ===== -->
+  <extend-project name="LineageOS/android_hardware_qcom-caf_common">
+    <!-- upstream snippet dropped the sdm845 linkfile; without it Soong has no
+         hardware/qcom-caf/sdm845 namespace and vendor/lge/sdm845-common fails.
+         Restored per sonseh's pinned manifest (2026-12-20). -->
+    <linkfile src="os_pickup_qssi.bp" dest="hardware/qcom-caf/sdm845/Android.bp" />
+  </extend-project>
+
+  <!-- ===== B) OVERRIDES: pin to sonseh's patch bases (full SHAs resolved from patches/README.txt prefixes, 2026-12-19) ===== -->
+  <extend-project name="LineageOS/android_build_soong"                   revision="e25cd8c9937ec7a739a209a310986064d4785dce" />
+  <extend-project name="LineageOS/android_packages_modules_Connectivity" revision="7c04d866538e6f689823b769fb5c1e614ca0e295" />
+  <extend-project name="platform/packages/modules/DnsResolver"           revision="0aeaf9d222ec761b9e0443a01c7a06590b9d1b4f" />
+  <extend-project name="LineageOS/android_system_core"                   revision="65d661b1a536701e8b118be4e9728d7b5ca727c9" />
+  <extend-project name="platform/system/libhidl"                         revision="061055fc4dad78e5d25a77d9217001794656f16b" />
+  <extend-project name="LineageOS/android_system_netd"                   revision="fb7e47052620fd1139522e2b3d1343c8680f7c0f" />
+  <extend-project name="LineageOS/android_system_vold"                   revision="98ced3cebfbd68ac216f0ed2a13e450fe237363c" />
+  <extend-project name="LineageOS/android_system_zygote"                 revision="166764c54adc90f0f375da0e8a692042b28604b6" />
+  <extend-project name="LineageOS/android_vendor_lineage"                revision="a0465dc2d15a12d6aa39242cf5ff33a977cf27cc" />
+</manifest>

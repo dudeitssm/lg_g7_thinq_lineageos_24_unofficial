@@ -1,0 +1,40 @@
+From 1ab90b81397ae16b43d6365d288d3d22cdf982f2 Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Wed, 9 Dec 2026 21:49:57 +0900
+Subject: [PATCH 13/26] sdm845-common: Run the network stack without eBPF
+
+The 4.9 kernel can't serve Android 17's netbpfload. ro.bpf.kver_override
+only got it past the 5.10 version gate; it then failed on the missing
+BPF JIT sysctl, and with a 5.10 version it would also require kernel
+BTF (4.19+). init rebooted with "reboot,bpfloader-failed".
+
+Mark the kernel as without eBPF instead: netbpfload skips BPF setup and
+Connectivity runs without its BPF maps (judyp-24.0 branch of
+packages/modules/Connectivity). Per-UID data usage, data limits and
+the BPF firewall chains are not available this way.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: I59c0f4a8ea2d9e98fa3c612b326f882c5f6f8d01
+---
+ sdm845.mk | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/sdm845.mk b/sdm845.mk
+index 794786b..456273f 100644
+--- a/sdm845.mk
++++ b/sdm845.mk
+@@ -141,8 +141,9 @@ PRODUCT_PACKAGES += \
+ PRODUCT_PACKAGES += \
+     android.hardware.drm-service.clearkey
+ 
+-# The real kernel is 4.9. This only passes netbpfload's version gate.
+-PRODUCT_PRODUCT_PROPERTIES += ro.bpf.kver_override=5.10.239
++# The 4.9 kernel lacks what Android 17's netbpfload needs (kernel 5.10 with BTF), so run the
++# network stack without eBPF: netbpfload skips BPF setup and Connectivity copes with no maps.
++PRODUCT_PRODUCT_PROPERTIES += ro.kernel.ebpf.supported=false
+ 
+ # FM packages
+ PRODUCT_PACKAGES += \
+-- 
+2.47.3
+

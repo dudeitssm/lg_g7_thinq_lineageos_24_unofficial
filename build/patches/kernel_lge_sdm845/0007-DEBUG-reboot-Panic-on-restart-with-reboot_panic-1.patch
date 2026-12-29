@@ -1,0 +1,51 @@
+From 284477f0a4c9367311069ecfe571838f703170a1 Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Tue, 8 Dec 2026 06:00:27 +0900
+Subject: [PATCH 07/16] DEBUG: reboot: Panic on restart with reboot_panic=1
+
+Local only, revert before any release. The V35 (judyp) restarts cold, so
+ramoops does not survive a normal restart, but LG's crash path keeps the
+kernel log in the "pstore" partition. Turning a restart into a panic
+shows why an early 24.0 boot asked init for a restart.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: I0297480779210e46c1571922057b284f7887de22
+---
+ kernel/reboot.c | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/kernel/reboot.c b/kernel/reboot.c
+index 01df16334..f61854005 100644
+--- a/kernel/reboot.c
++++ b/kernel/reboot.c
+@@ -11,6 +11,7 @@
+ #include <linux/kexec.h>
+ #include <linux/kmod.h>
+ #include <linux/kmsg_dump.h>
++#include <linux/moduleparam.h>
+ #include <linux/reboot.h>
+ #include <linux/suspend.h>
+ #include <linux/syscalls.h>
+@@ -211,8 +212,19 @@ void migrate_to_reboot_cpu(void)
+  *	Shutdown everything and perform a clean reboot.
+  *	This is not safe to call in interrupt context.
+  */
++/*
++ * DEBUG (local only, revert before release): with reboot_panic=1 on the command
++ * line every restart becomes a panic. The V35 restarts cold and loses ramoops,
++ * but LG's crash path keeps the kernel log (init's log included) in the
++ * "pstore" partition, so this shows why an early boot asked for a restart.
++ */
++static bool reboot_panic;
++core_param(reboot_panic, reboot_panic, bool, 0644);
++
+ void kernel_restart(char *cmd)
+ {
++	if (reboot_panic)
++		panic("DEBUG reboot_panic: restart command '%s'", cmd ? cmd : "");
+ 	kernel_restart_prepare(cmd);
+ 	migrate_to_reboot_cpu();
+ 	syscore_shutdown();
+-- 
+2.34.1
+

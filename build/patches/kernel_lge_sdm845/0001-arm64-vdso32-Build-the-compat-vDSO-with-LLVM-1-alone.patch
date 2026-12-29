@@ -1,0 +1,61 @@
+From a5f86d4b312262d276fc67d64b115ebbb7e25a2d Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Sun, 6 Dec 2026 13:56:52 +0900
+Subject: [PATCH 01/16] arm64: vdso32: Build the compat vDSO with LLVM=1 alone
+
+LineageOS 24.0 builds kernels with LLVM=1 LLVM_IAS=1 and no longer ships
+a 32-bit GNU toolchain, so CROSS_COMPILE_ARM32 is empty and the build
+stops in arch/arm64/Makefile ("the compat vDSO will not be built").
+
+With LLVM=1 clang can target AArch32 itself and ld.lld can link the
+vDSO, so accept an empty CROSS_COMPILE_ARM32 in that case and link the
+vDSO with -fuse-ld=lld instead of probing for GNU ld.bfd. Builds with a
+32-bit GNU toolchain are unchanged.
+
+Local change for the LineageOS 24.0 port (not upstream).
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: I00537e58b07d2d88dd67d4721cb951732ecd9aaf
+---
+ arch/arm64/Makefile               | 8 +++++++-
+ arch/arm64/kernel/vdso32/Makefile | 4 ++++
+ 2 files changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/arch/arm64/Makefile b/arch/arm64/Makefile
+index 7c479c326..1311b545b 100644
+--- a/arch/arm64/Makefile
++++ b/arch/arm64/Makefile
+@@ -62,7 +62,13 @@ ifeq ($(CONFIG_COMPAT_VDSO), y)
+   # should be ignored. If the error is triggered and you set
+   # CONFIG_CROSS_COMPILE_ARM32, set CROSS_COMPILE_ARM32 to an appropriate value
+   # when invoking make and fix CONFIG_CROSS_COMPILE_ARM32.
+-  ifeq ($(CROSS_COMPILE_ARM32),)
++  ifeq ($(CROSS_COMPILE_ARM32)$(cc-name)$(LLVM),clang1)
++    # LLVM=1: clang targets AArch32 itself and ld.lld links the vDSO, so no
++    # 32-bit GNU toolchain is needed.
++    export CLANG_TARGET_ARM32 := --target=arm-linux-gnueabi
++    export CONFIG_VDSO32 := y
++    vdso32 := -DCONFIG_VDSO32=1
++  else ifeq ($(CROSS_COMPILE_ARM32),)
+     $(error CROSS_COMPILE_ARM32 not defined or empty, the compat vDSO will not be built)
+   else ifeq ($(cc-name),clang)
+     export CLANG_TRIPLE_ARM32 ?= $(CROSS_COMPILE_ARM32)
+diff --git a/arch/arm64/kernel/vdso32/Makefile b/arch/arm64/kernel/vdso32/Makefile
+index 835e53cca..8ea017ec4 100644
+--- a/arch/arm64/kernel/vdso32/Makefile
++++ b/arch/arm64/kernel/vdso32/Makefile
+@@ -97,7 +97,11 @@ VDSO_LDFLAGS += -Wl,-z,max-page-size=4096 -Wl,-z,common-page-size=4096
+ VDSO_LDFLAGS += -nostdlib -shared -mfloat-abi=soft
+ VDSO_LDFLAGS += $(call cc32-ldoption,-Wl$(comma)--hash-style=sysv)
+ VDSO_LDFLAGS += $(call cc32-ldoption,-Wl$(comma)--build-id)
++ifneq ($(LLVM),)
++VDSO_LDFLAGS += -fuse-ld=lld
++else
+ VDSO_LDFLAGS += $(call cc32-ldoption,-fuse-ld=bfd)
++endif
+ 
+ 
+ # Borrow vdsomunge.c from the arm vDSO
+-- 
+2.34.1
+

@@ -1,0 +1,38 @@
+From 34f82192444b9f3e0eb786c37bb1a1eb0fe660a9 Mon Sep 17 00:00:00 2001
+From: sonseh <dwf1224@gmail.com>
+Date: Wed, 11 Nov 2026 20:07:22 +0900
+Subject: [PATCH] config: BoardConfigKernel: prefix the build top for any
+ relative OUT_DIR
+
+The kernel O= path must be absolute. Only OUT_DIR exactly "out" got the
+build top prefix, so a relative OUT_DIR such as out-ef63m (a second
+product built next to the shared out/) gave a relative O= and broke
+generated_kernel_includes. Prefix whenever OUT_DIR is relative; an
+absolute OUT_DIR is unchanged, and so is OUT_DIR=out.
+
+Assisted-by: LLM - Claude Opus 5.5
+Change-Id: Ic867610b56ffa1bcbc69dcf7df2757ec93aaa4b3
+---
+ config/BoardConfigKernel.mk | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/config/BoardConfigKernel.mk b/config/BoardConfigKernel.mk
+index e47be972..e632fb30 100644
+--- a/config/BoardConfigKernel.mk
++++ b/config/BoardConfigKernel.mk
+@@ -193,10 +193,10 @@ ifneq ($(TARGET_KERNEL_ADDITIONAL_FLAGS),)
+ endif
+ 
+ # Set the out dir for the kernel's O= arg
+-# This needs to be an absolute path, so only set this if the standard out dir isn't used
++# This needs to be an absolute path, so prefix the build top whenever OUT_DIR is relative
+ OUT_DIR_PREFIX := $(shell echo $(OUT_DIR) | sed -e 's|/target/.*$$||g')
+ KERNEL_BUILD_OUT_PREFIX :=
+-ifeq ($(OUT_DIR_PREFIX),out)
++ifeq ($(filter /%,$(OUT_DIR_PREFIX)),)
+     KERNEL_BUILD_OUT_PREFIX := $(BUILD_TOP)/
+ endif
+ 
+-- 
+2.47.3
+
